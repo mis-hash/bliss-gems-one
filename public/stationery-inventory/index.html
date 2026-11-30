@@ -254,7 +254,7 @@ tbody tr:hover td{background:#f7faf8}
   </section>
 
   <section class="page" id="page-items">
-    <div class="panel itemsAdminOnly hidden">
+    <div class="panel">
       <div class="ph"><span>Add New Item</span></div>
       <div class="pb">
         <div class="grid">
@@ -797,22 +797,8 @@ function refreshLoginBadge(){
   $('logoutBtn').classList.toggle('hidden',!u);
 }
 const ADMIN_ONLY_PAGES=['dash','in','out','items','reports','requests'];
-// The configured Market Person (Manage > Low Stock Alerts > "Market Se Laane Wala") can send
-// the Market Alert themselves without needing an Admin/Director role or Super Admin - this is
-// the one person the message is addressed to, same reasoning as Fuel Tracker letting a
-// vehicle's own Responsible Doer mark it cleaned.
-function canSendMarketAlertSelf(){
-  const u=loggedUser();
-  return !!(u&&masters.marketPersonId&&u.id===masters.marketPersonId);
-}
 function applyFeatureVisibility(){
   document.querySelectorAll('.superAdminOnly').forEach(el=>el.classList.toggle('hidden',!isAdminRole()));
-  // The Item Master nav button is reachable by Admin/Director as before, OR by the
-  // configured Market Person - but only the item list + Market Alert button are theirs;
-  // Add New Item and each item's Edit button stay Admin/Director-only (.itemsAdminOnly).
-  const itemsAllowed=isAdminRole()||canSendMarketAlertSelf();
-  document.querySelectorAll('[data-page="items"]').forEach(b=>b.classList.toggle('hidden',!itemsAllowed));
-  document.querySelectorAll('.itemsAdminOnly').forEach(el=>el.classList.toggle('hidden',!isAdminRole()));
   // Message Templates / Low Stock Alerts need the actual Super Admin unlock, not just any
   // Admin/Director role - stricter than the rest of this modal, which isAdminRole() already
   // gates (via the "⚙ Manage" button itself being superAdminOnly).
@@ -823,10 +809,7 @@ function applyFeatureVisibility(){
   // user keeps.
   if(!isAdminRole()){
     const activePage=document.querySelector('.page.on');
-    const activeId=activePage&&activePage.id.replace('page-','');
-    // "items" is a deliberate exception - the configured Market Person is allowed to stay
-    // there (item list + Market Alert button only, Add/Edit stay hidden via .itemsAdminOnly).
-    if(activePage && ADMIN_ONLY_PAGES.includes(activeId) && !(activeId==='items'&&canSendMarketAlertSelf())){
+    if(activePage && ADMIN_ONLY_PAGES.includes(activePage.id.replace('page-',''))){
       go('myrequests');
     }
   }
@@ -901,14 +884,14 @@ function renderItems(){
   const list=q?items.filter(x=>(x.name||'').toLowerCase().includes(q)||(x.category||'').toLowerCase().includes(q)):items;
   $('itemList').innerHTML=list.map(x=>{
     const isLow=x.stock<=x.min;
-    return `<div class="itemrow"><div><b>${esc(x.name)}</b><small>${esc(x.category||'-')} • Unit: ${esc(x.unit||'-')} • Min level: ${x.min||0}</small></div><span class="pill ${isLow?'low':'ok'}">${x.stock||0} ${esc(x.unit||'')}</span>${isAdminRole()?`<button class="btn small" onclick="openEditItem('${x.id}')">✎ Edit</button>`:''}</div>`;
+    return `<div class="itemrow"><div><b>${esc(x.name)}</b><small>${esc(x.category||'-')} • Unit: ${esc(x.unit||'-')} • Min level: ${x.min||0}</small></div><span class="pill ${isLow?'low':'ok'}">${x.stock||0} ${esc(x.unit||'')}</span><button class="btn small" onclick="openEditItem('${x.id}')">✎ Edit</button></div>`;
   }).join('')||(q?`<div class="emptystate">🔍<p>Koi matching item nahi mila.</p><small>Dusra naam ya category try karein.</small></div>`:`<div class="emptystate">🗂<p>Koi item nahi hai.</p><small>Upar se pehla item add karein.</small></div>`);
 }
 // One combined message for every currently low-stock item at once - not one button/message
 // per item, so several items going low together never becomes a flood of separate WhatsApp
 // messages to Anil Saini.
 function forceNotifyMarketPerson(){
-  if(!(isAdminRole()||canSendMarketAlertSelf())){alert('Sirf Admin/Director, ya configured Market Se Laane Wala ye bhej sakta hai.');return}
+  if(!isAdminRole()){alert('Sirf Admin/Director ye bhej sakta hai.');return}
   const low=items.filter(x=>(x.stock||0)<=(x.min||0));
   if(!low.length){alert('Abhi koi item low-stock mein nahi hai.');return}
   notifyMarketPerson(low);
