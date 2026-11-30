@@ -356,7 +356,7 @@ tbody tr:hover td{background:#f7faf8}
   <div class="field"><label>Unit</label><input id="eiUnit" list="editUnitList"><datalist id="editUnitList"></datalist></div>
   <div class="field span2"><label>Minimum Stock Level (Low Stock Limit)</label><input type="number" id="eiMin"></div>
 </div>
-<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" onclick="closeEditItem()">Cancel</button><button class="btn primary" onclick="saveEditItem()">Save</button></div>
+<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px"><button class="btn danger" onclick="deleteItem()">🗑 Delete Item</button><span style="display:flex;gap:8px"><button class="btn" onclick="closeEditItem()">Cancel</button><button class="btn primary" onclick="saveEditItem()">Save</button></span></div>
 </div></div>
 
 <button type="button" id="secretAdminIcon" onclick="secretAdminTap()" style="position:fixed;bottom:14px;right:14px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;color:transparent;font-size:13px;line-height:26px;cursor:default;z-index:999999;transition:background .15s">•</button>
@@ -921,6 +921,20 @@ async function saveEditItem(){
   if(unit && !masters.units.includes(unit)){masters.units.push(unit);saveMasters();}
   closeEditItem();
   toast('Item updated');
+}
+// Item Master previously had no way to remove a wrongly-added/test item at all - only Edit.
+// Deliberately a hard, permanent delete (no Disable/Restore step like the Manage Records
+// tab's stock in/out entries) since a master item isn't a transaction history, just a
+// catalog entry. Old Stock In/Out log rows referencing this item's id are left untouched -
+// itemName() already falls back to showing the raw id if the item is ever gone.
+async function deleteItem(){
+  if(!editItemTarget)return;
+  if(!isAdminRole()){alert('Sirf Admin/Director item delete kar sakta hai.');return}
+  const it=items.find(x=>x.id===editItemTarget);
+  if(!confirm((it?it.name:'Ye item')+' ko permanently delete karna hai? Ye wapas nahi aayega.'))return;
+  await db.collection('si_items').doc(editItemTarget).delete();
+  closeEditItem();
+  toast('Item delete ho gaya');
 }
 
 let _stockInSubmitting=false;
