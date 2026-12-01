@@ -4,6 +4,6 @@
   "private": true,
   "main": "refresh.js",
   "dependencies": {
-    "firebase-admin": "^12.6.0"
+    "@google-cloud/firestore": "^9.0.0"
   }
 }
