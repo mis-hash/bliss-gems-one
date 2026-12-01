@@ -27,6 +27,12 @@ jobs:
         with:
           node-version: 20
       - run: npm --prefix scripts/orders-live install --omit=dev
+      # MIDAP-independent: confirms the service account's Firestore IAM role on its own,
+      # so it can be checked without waiting on MIDAP_LICENSE_KEY too.
+      - name: Firestore permission healthcheck
+        run: node scripts/orders-live/healthcheck.js
+        env:
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"
       # Same secrets.*-in-a-condition restriction as firebase-hosting-merge.yml - route
       # through env first, never branch a YAML `if:` directly on secrets.*.
       - name: Check MIDAP secret configured
