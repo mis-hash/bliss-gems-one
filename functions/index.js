@@ -149,11 +149,18 @@ async function runTool(name, input) {
 const DAILY_REQUEST_LIMIT = 150; // hard ceiling on how many questions this function will answer per day, company-wide
 const MAX_TOOL_LOOP_TURNS = 5; // hard ceiling on Claude API calls spent answering any ONE question
 
-async function verifyCaller(userId) {
+async function verifyCaller(userId, password) {
   if (!userId) return false;
   const doc = await db.collection('universal_users').doc(userId).get();
   if (!doc.exists) return false;
-  const role = (doc.data().appRoles || {})['ai-assistant'];
+  const data = doc.data();
+  // userId alone used to be enough - anyone who knew (or guessed) an admin/director's
+  // universal_users doc id could call this function directly and pass as them, since that
+  // id is visible to any logged-in client across the Bliss app suite. Requiring the same
+  // password the login screen itself checks (doLogin() in ai-assistant/index.html) closes
+  // that specific gap without needing a bigger auth rework.
+  if (String(data.password || '1234') !== String(password || '')) return false;
+  const role = (data.appRoles || {})['ai-assistant'];
   return role === 'admin' || role === 'director';
 }
 async function checkAndIncrementDailyLimit() {
@@ -181,9 +188,10 @@ exports.directorsAssistantChat = onRequest(
     if (req.method !== 'POST') { res.status(405).json({error: 'POST only'}); return; }
     const question = String((req.body && req.body.question) || '').trim();
     const userId = String((req.body && req.body.userId) || '').trim();
+    const password = String((req.body && req.body.password) || '');
     if (!question) { res.status(400).json({error: 'question is required'}); return; }
 
-    const authorized = await verifyCaller(userId).catch(e => { console.error('verifyCaller failed:', e); return false; });
+    const authorized = await verifyCaller(userId, password).catch(e => { console.error('verifyCaller failed:', e); return false; });
     if (!authorized) { res.status(403).json({error: 'Not authorized - Admin/Director role required.'}); return; }
 
     const underLimit = await checkAndIncrementDailyLimit().catch(e => { console.error('checkAndIncrementDailyLimit failed:', e); return false; });
