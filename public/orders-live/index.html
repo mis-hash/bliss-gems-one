@@ -204,7 +204,7 @@
 
   <div class="og-foot">
     <b>Late</b> = planned dispatch date nikal gaya aur order abhi dispatch step par pending hai · <b>On-time</b> = dispatch step due date se pehle/us din complete hua · Week = Monday–Saturday ·
-    Source: MIDAP — Order To Delivery FMS 2 · Har 10 min refresh hota hai
+    Source: MIDAP — Order To Delivery FMS 2 · Har ~15 min refresh hota hai (GitHub Actions)
   </div>
 </div>
 </div>
@@ -271,7 +271,9 @@ function startUsersSync(){
   db.collection(UU_COLLECTION).onSnapshot(snap=>{users=[];snap.forEach(d=>users.push(d.data()));renderGate();},err=>console.error('users sync error',err));
 }
 
-/* ===== Orders data (written every 10 min by the Firebase scheduled function, see functions/index.js refreshOrdersLive) ===== */
+/* ===== Orders data (written every ~15 min by a GitHub Actions workflow, NOT a Firebase
+   Cloud Function - this project stays on the Spark/free plan, see
+   scripts/orders-live/refresh.js and .github/workflows/refresh-orders-live.yml) ===== */
 let snapshot=null; // {updatedAt, orders:[{orderNumber,party,item,qty,orderType,shape,size,quality,startedOn,status,currentStep,dispatchStepIndex,steps:[{name,status,dueOn,completedOn}]}]}
 let selectedDay=todayISO();
 function todayISO(){return new Date().toISOString().slice(0,10)}

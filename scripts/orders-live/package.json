@@ -1,0 +1,9 @@
+{
+  "name": "bliss-gems-one-orders-live-refresh",
+  "description": "Standalone script (run by GitHub Actions on a schedule, NOT a Cloud Function) that fetches MIDAP's Order To Delivery FMS 2 data and writes a cached snapshot to Firestore for public/orders-live/index.html. Runs on a plain GitHub Actions runner precisely because it needs outbound internet access, which Firebase Cloud Functions only get on the Blaze (paid) plan - this repo stays on Spark (free).",
+  "private": true,
+  "main": "refresh.js",
+  "dependencies": {
+    "firebase-admin": "^12.6.0"
+  }
+}

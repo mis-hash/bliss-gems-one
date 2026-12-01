@@ -8,7 +8,6 @@
    defineSecret - set with `firebase functions:secrets:set <NAME>`, never hardcoded here and
    never committed to the repo. */
 const {onRequest} = require('firebase-functions/v2/https');
-const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {defineSecret} = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const Anthropic = require('@anthropic-ai/sdk');
@@ -92,93 +91,6 @@ async function getMidapFmsStatus({fms_name, doer_name}) {
   return `${json.total} pending step(s) in "${fms_name}"${json.total > 20 ? ', pehle 20 dikha raha hoon' : ''}:\n` +
     rows.map(r => `- ${r.step_name} - ${r.doer_name} - ${r.delay}`).join('\n');
 }
-
-/* ===== Orders Live — Directors (public/orders-live/index.html) =====
-   Scheduled function, NOT tied to the Directors Assistant chat above - runs every 10 minutes
-   regardless of whether anyone has the dashboard open, and writes one small cached snapshot
-   to Firestore (`orders_live/snapshot`) that the page just reads with a plain onSnapshot
-   listener. This keeps the dashboard's own refresh fast (reading one Firestore doc) without
-   needing every viewer to have their own MIDAP/Claude access - the only MIDAP call is this
-   one, company-wide, on a fixed schedule.
-
-   FIELD-MAPPING CAVEAT: the exact JSON shape MIDAP's REST API returns for
-   fms_filter_data_fetch.php (beyond step_name/doer_name/delay, already used above by
-   getMidapFmsStatus) has not been confirmed against a real response - this session has no
-   MIDAP license key to test with. The field names read below (dueDate/plannedDate/
-   actualDate/completedDate, recordReference/orderNo, and the various answer/form field
-   names) are best-effort guesses at common MIDAP naming; verify against the real payload
-   (Functions logs, or ask MIDAP support for this endpoint's field list) once secrets are
-   live, and adjust pickField()'s candidate lists below rather than rewriting the shape. */
-const ORDERS_LIVE_PROCESS = 'Order To Delivery FMS 2';
-function pickField(row, candidates) {
-  for (const key of candidates) {
-    if (row && row[key] !== undefined && row[key] !== null && row[key] !== '') return row[key];
-  }
-  return '';
-}
-function isDispatchStepName(name) {
-  return /dispatch/i.test(String(name || ''));
-}
-async function fetchOrderToDeliveryRows() {
-  const json = await callMidap('/api_fms_data/fms_filter_data_fetch.php', {
-    fms_name: ORDERS_LIVE_PROCESS, doer_name: 'all', steps: 'all', field_name: '', field_value: '',
-    status: 'all', department_name: 'all', start_date: '', end_date: '', pc: '',
-  });
-  return Array.isArray(json.data) ? json.data : [];
-}
-function buildOrdersSnapshot(rows) {
-  const byOrder = new Map();
-  for (const r of rows) {
-    const orderNo = String(pickField(r, ['record_reference', 'order_number', 'order_no', 'reference', 'unique_id']) || '').trim();
-    if (!orderNo) continue;
-    if (!byOrder.has(orderNo)) {
-      byOrder.set(orderNo, {
-        orderNumber: orderNo,
-        party: pickField(r, ['party_name', 'customer_name', 'client_name']) || '-',
-        item: pickField(r, ['item_name', 'item']) || '-',
-        qty: pickField(r, ['qty', 'quantity']) || '-',
-        orderType: pickField(r, ['order_type']) || '-',
-        shape: pickField(r, ['shape']) || '',
-        size: pickField(r, ['size']) || '',
-        quality: pickField(r, ['quality']) || '',
-        startedOn: String(pickField(r, ['record_started_on', 'started_on', 'created_on']) || '').slice(0, 10),
-        status: pickField(r, ['record_status']) || 'Still going',
-        currentStep: pickField(r, ['step_name']) || '-',
-        steps: [],
-        dispatchStepIndex: -1,
-      });
-    }
-    const order = byOrder.get(orderNo);
-    const stepName = pickField(r, ['step_name']) || '-';
-    if (String(stepName).trim().toLowerCase() === 'dummy') continue; // Dummy step excluded from every count, per the blueprint.
-    const step = {
-      name: stepName,
-      status: pickField(r, ['step_status']) || (pickField(r, ['delay']) ? 'Pending' : 'Completed'),
-      dueOn: String(pickField(r, ['due_on', 'planned_date', 'due_date']) || '').slice(0, 10),
-      completedOn: String(pickField(r, ['completed_on', 'actual_date', 'completed_date']) || '').slice(0, 10) || null,
-    };
-    order.steps.push(step);
-    if (order.dispatchStepIndex === -1 && isDispatchStepName(stepName)) order.dispatchStepIndex = order.steps.length - 1;
-  }
-  const orders = [...byOrder.values()].map(o => {
-    if (o.dispatchStepIndex === -1) o.dispatchStepIndex = Math.max(0, o.steps.length - 1);
-    return o;
-  });
-  return orders;
-}
-exports.refreshOrdersLive = onSchedule(
-  {schedule: 'every 10 minutes', secrets: [midapLicenseKey], region: 'us-central1'},
-  async () => {
-    try {
-      const rows = await fetchOrderToDeliveryRows();
-      const orders = buildOrdersSnapshot(rows);
-      await db.collection('orders_live').doc('snapshot').set({orders, updatedAt: new Date().toISOString()});
-      console.log('refreshOrdersLive: wrote ' + orders.length + ' orders');
-    } catch (e) {
-      console.error('refreshOrdersLive failed:', e);
-    }
-  }
-);
 
 const TOOLS = [
   {name: 'get_open_trips', description: 'Trip Expense app ke saare open (not yet closed) trips ki list.', input_schema: {type: 'object', properties: {}}},
