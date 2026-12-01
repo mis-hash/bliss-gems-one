@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orders Live — Directors | Bliss Gems &amp; Minerals</title>
+<style>
+  :root{
+    --color-bg:#f3f6fb; --color-panel:#ffffff; --color-border-line:#e3e8f0;
+    --color-fg:#15213a; --color-fg-muted:#64708a;
+    --color-ok:#13864f; --color-warn:#b86a06; --color-bad:#c22b3a;
+    --cds-chart-reference:#3a5aa0; --cds-chart-grid:#edf1f7; --cds-chart-axis:#c7cede;
+    --font-anthropic-sans:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--font-anthropic-sans);background:var(--color-bg);color:var(--color-fg)}
+  .wrap{max-width:1320px;margin:0 auto;padding:18px}
+  .og-head{
+    border-radius:18px;padding:20px 24px;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    background:radial-gradient(120% 160% at 0% 0%, #3a5aa0, #1d2b4f 55%, #121a31);
+  }
+  .og-head .left{display:flex;align-items:center;gap:14px}
+  .og-head .logo{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-weight:800}
+  .og-head h1{font-size:22px;margin:0}
+  .og-head .meta{font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px;margin-top:3px}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:#2ecc71;display:inline-block;animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .og-head input[type=date]{border:none;border-radius:8px;padding:7px 10px;font-size:13px}
+  .og-tabs{display:flex;gap:6px;margin-top:14px;overflow-x:auto;padding-bottom:2px}
+  .og-tab{border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg-muted);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .og-tab.on{background:linear-gradient(135deg,#3a5aa0,#1d2b4f);color:#fff;border-color:transparent}
+  .og-badge{background:var(--color-bad);color:#fff;font-size:10px;font-weight:800;border-radius:999px;padding:1px 6px}
+  .og-tab.on .og-badge{background:rgba(255,255,255,.25)}
+  .og-insight{margin-top:14px;background:#eef3fc;border:1px solid #d9e4f7;border-radius:12px;padding:10px 14px;font-size:13px;color:#2b3b5c;display:flex;gap:8px;align-items:center}
+  .og-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px;margin-top:14px}
+  .og-tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:16px;padding:18px;border-top:3px solid var(--cds-chart-reference);box-shadow:0 1px 3px rgba(0,0,0,.05);cursor:pointer;transition:box-shadow .15s}
+  .og-tile:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .og-tile.t-bad{border-top-color:var(--color-bad)}
+  .og-tile.t-warn{border-top-color:var(--color-warn)}
+  .og-tile.t-ok{border-top-color:var(--color-ok)}
+  .og-tile .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--color-fg-muted);font-weight:700}
+  .og-tile .num{font-size:34px;font-weight:800;margin-top:6px;font-variant-numeric:tabular-nums}
+  .og-tile .sub{font-size:12px;color:var(--color-fg-muted);margin-top:2px}
+  .og-tile .openln{font-size:11px;color:var(--cds-chart-reference);margin-top:8px;opacity:0;transition:opacity .15s}
+  .og-tile:hover .openln{opacity:1}
+  .og-board{display:grid;grid-template-columns:repeat(12,1fr);gap:12px;margin-top:14px}
+  .og-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .og-card.s4{grid-column:span 4}.og-card.s6{grid-column:span 6}.og-card.s8{grid-column:span 8}.og-card.s12{grid-column:span 12}
+  @media (max-width:980px){.og-card{grid-column:span 12 !important}.og-tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+  .og-card h3{font-size:15px;margin:0 0 12px}
+  .og-cols{display:flex;align-items:flex-end;gap:6px;height:190px;border-bottom:1px solid var(--cds-chart-axis);padding-bottom:4px;position:relative}
+  .og-cols .bar{flex:1;background:var(--cds-chart-reference);border-radius:4px 4px 0 0;position:relative;min-height:2px;animation:grow .55s ease}
+  @keyframes grow{from{transform:scaleY(0);transform-origin:bottom}to{transform:scaleY(1)}}
+  .og-cols .barwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .og-cols .val{font-size:10px;color:var(--color-fg-muted);margin-bottom:3px}
+  .og-cols .dlabel{font-size:10px;color:var(--color-fg-muted);margin-top:6px;white-space:nowrap}
+  .og-donut-wrap{display:flex;align-items:center;gap:18px}
+  .og-legend{font-size:12px;display:flex;flex-direction:column;gap:6px}
+  .og-legend .row{display:flex;align-items:center;gap:6px}
+  .og-legend .dot{width:9px;height:9px;border-radius:50%}
+  .og-stack{height:34px;border-radius:8px;overflow:hidden;display:flex}
+  .og-hb .row{display:grid;grid-template-columns:140px 1fr 36px;align-items:center;gap:8px;margin-bottom:9px;cursor:pointer}
+  .og-hb .lbl2{font-size:12px;color:var(--color-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .og-hb .track{height:10px;background:var(--cds-chart-grid);border-radius:6px;overflow:hidden}
+  .og-hb .fill{height:100%;background:var(--cds-chart-reference);border-radius:6px;animation:growx .55s ease}
+  @keyframes growx{from{transform:scaleX(0);transform-origin:left}to{transform:scaleX(1)}}
+  .og-hb .n{font-size:12px;font-weight:700;text-align:right}
+  table.og-t{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.og-t th{text-align:left;padding:9px 10px;background:var(--color-bg);font-size:12px;text-transform:uppercase;color:var(--color-fg-muted);border-bottom:1px solid var(--color-border-line);position:sticky;top:0}
+  table.og-t td{padding:9px 10px;border-bottom:1px solid var(--color-border-line)}
+  table.og-t tr:hover td{background:#f7f9fd}
+  .og-tw{max-height:540px;overflow:auto;border-radius:10px}
+  .og-pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px}
+  .og-pill .d{width:6px;height:6px;border-radius:50%}
+  .og-pill.og-ok{background:#e7f6ec;color:var(--color-ok)}
+  .og-pill.og-ok .d{background:var(--color-ok)}
+  .og-pill.og-bad{background:#fbe9ea;color:var(--color-bad)}
+  .og-pill.og-bad .d{background:var(--color-bad)}
+  .og-pill.og-warn{background:#fdf2e3;color:var(--color-warn)}
+  .og-pill.og-warn .d{background:var(--color-warn)}
+  .og-eye{width:30px;height:28px;border:1px solid var(--color-border-line);background:#fff;border-radius:7px;color:var(--cds-chart-reference);cursor:pointer;font-size:13px}
+  .og-eye:hover{background:#eef3fc}
+  .og-foot{font-size:11.5px;color:var(--color-fg-muted);text-align:center;padding:20px 10px}
+  .og-err{color:var(--color-bad);font-size:12px;padding:8px;background:#fbe9ea;border-radius:8px}
+  .skel{display:inline-block;background:linear-gradient(90deg,#eceff5 25%,#f6f8fb 37%,#eceff5 63%);background-size:400% 100%;animation:shimmer 1.4s infinite;border-radius:6px;color:transparent}
+  @keyframes shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+  /* Order detail drawer */
+  .og-overlay{position:fixed;inset:0;background:rgba(10,20,40,.3);opacity:0;pointer-events:none;transition:opacity .22s;z-index:50}
+  .og-overlay.show{opacity:1;pointer-events:auto}
+  .og-drawer{position:fixed;top:0;right:0;height:100%;width:min(460px,100%);background:#fff;box-shadow:-10px 0 30px rgba(0,0,0,.14);transform:translateX(100%);transition:transform .28s cubic-bezier(.22,.9,.32,1);z-index:51;display:flex;flex-direction:column}
+  .og-drawer.show{transform:translateX(0)}
+  .og-dh{padding:18px 22px;border-bottom:1px solid var(--color-border-line);display:flex;justify-content:space-between;align-items:flex-start}
+  .og-dh h2{margin:0;font-size:17px}
+  .og-dh .sub{margin-top:3px;font-size:12.5px;color:var(--color-fg-muted)}
+  .og-dh button{border:none;background:#f1f4fa;width:30px;height:30px;border-radius:8px;font-size:15px;cursor:pointer;color:var(--color-fg-muted)}
+  .og-dbody{padding:18px 22px;overflow-y:auto;flex:1}
+  .og-kv{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:18px}
+  .og-kv .k{font-size:10px;color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+  .og-kv .v{font-size:13px;font-weight:600;margin-top:2px}
+  .og-tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--color-border-line);margin-left:6px}
+  .og-tl li{position:relative;padding:0 0 16px 20px}
+  .og-tl li:last-child{padding-bottom:0}
+  .og-tl .dot2{position:absolute;left:-7px;top:1px;width:12px;height:12px;border-radius:50%;background:var(--color-ok);border:2px solid #fff;box-shadow:0 0 0 1px var(--color-ok)}
+  .og-tl li.pending .dot2{background:#fff;box-shadow:0 0 0 1px var(--color-border-line)}
+  .og-tl li.late .dot2{background:var(--color-bad);box-shadow:0 0 0 1px var(--color-bad)}
+  .og-tl .step{font-size:13px;font-weight:700}
+  .og-tl .when{font-size:11.5px;color:var(--color-fg-muted);margin-top:1px}
+  .sectitle{font-size:11px;color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700;margin:0 0 10px}
+
+  /* Login gate (shared Universal User pattern) */
+  #gateWrap{min-height:100vh;display:none;align-items:center;justify-content:center;background:var(--color-bg)}
+  #gateBox{background:#fff;border:1px solid var(--color-border-line);border-radius:16px;padding:28px;max-width:360px;width:92%;text-align:center}
+  #gateBox h3{margin-top:0}
+  .btn{border:1px solid var(--color-border-line);background:#fff;border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
+  .btn.primary{background:linear-gradient(135deg,#3a5aa0,#1d2b4f);color:#fff;border:none}
+  .field{margin-top:10px;text-align:left}
+  .field label{font-size:12px;color:var(--color-fg-muted);display:block;margin-bottom:4px}
+  .field input{width:100%;padding:9px 10px;border:1px solid var(--color-border-line);border-radius:8px;font-size:14px}
+  #loginMsg{font-size:12px;color:var(--color-bad);min-height:16px;margin-top:6px}
+  #appWrap{display:none}
+</style>
+</head>
+<body>
+
+<div id="gateWrap">
+  <div id="gateBox">
+    <h3>🔒 Orders Live — Directors</h3>
+    <p style="color:var(--color-fg-muted);font-size:13px">Admin/Director login chahiye — wahi username/password jo baaki Bliss apps mein use hota hai.</p>
+    <div class="field"><label>Username</label><input id="loginUsername" type="text"></div>
+    <div class="field"><label>Password</label><input id="loginPassword" type="password" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div id="loginMsg"></div>
+    <div style="margin-top:14px"><button class="btn primary" onclick="doLogin()" style="width:100%">Login</button></div>
+  </div>
+</div>
+
+<div id="appWrap">
+<div class="wrap">
+  <div class="og-head">
+    <div class="left">
+      <div class="logo">B</div>
+      <div>
+        <h1>Orders Live — Directors</h1>
+        <div class="meta"><span class="live-dot"></span> <span id="lastUpdated">Loading…</span></div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <input type="date" id="dayPicker" onchange="setDay(this.value)">
+      <button class="btn" onclick="doLogout()" style="background:rgba(255,255,255,.14);color:#fff;border:none">Logout</button>
+    </div>
+  </div>
+
+  <div class="og-tabs">
+    <button class="og-tab on" data-tab="overview" onclick="goTab('overview')">Overview</button>
+    <button class="og-tab" data-tab="allorders" onclick="goTab('allorders')">All Orders</button>
+    <button class="og-tab" data-tab="delays" onclick="goTab('delays')">Delays <span class="og-badge" id="delaysBadge">0</span></button>
+    <button class="og-tab" data-tab="dispatch" onclick="goTab('dispatch')">Dispatch <span class="og-badge" id="dispatchBadge">0</span></button>
+  </div>
+
+  <div class="og-insight" id="insightLine">ℹ Data load ho raha hai…</div>
+
+  <!-- OVERVIEW -->
+  <div id="page-overview">
+    <div class="og-tiles">
+      <div class="og-tile t-ref" onclick="goTab('allorders')"><div class="lbl">Received Today</div><div class="num" id="tileReceivedToday">—</div><div class="openln">Open All Orders →</div></div>
+      <div class="og-tile t-bad" onclick="goTab('delays')"><div class="lbl">Late For Dispatch</div><div class="num" id="tileLate">—</div><div class="openln">Open Delays →</div></div>
+      <div class="og-tile t-warn" onclick="goTab('dispatch')"><div class="lbl">Pending For Dispatch</div><div class="num" id="tilePending">—</div><div class="openln">Open Dispatch →</div></div>
+      <div class="og-tile t-bad" onclick="goTab('dispatch')"><div class="lbl">Dispatch Overdue</div><div class="num" id="tileOverdue">—</div><div class="openln">Open Dispatch →</div></div>
+      <div class="og-tile t-ref"><div class="lbl">Received This Month</div><div class="num" id="tileMonth">—</div></div>
+      <div class="og-tile t-ok"><div class="lbl">On-time Last Week</div><div class="num" id="tileOtd">—</div></div>
+    </div>
+
+    <div class="og-board">
+      <div class="og-card s8"><h3>New Orders — Last 14 Days</h3><div class="og-cols" id="chartNewOrders"></div></div>
+      <div class="og-card s4"><h3>Order Status</h3><div id="chartStatus"></div></div>
+
+      <div class="og-card s4"><h3>Dispatch By Due Time</h3><div class="og-stack" id="chartDispatchStack"></div><div style="margin-top:10px" id="chartDispatchLegend"></div></div>
+      <div class="og-card s4"><h3>Open Orders By Stage</h3><div class="og-hb" id="chartByStage"></div></div>
+      <div class="og-card s4"><h3>Open Orders By Party</h3><div class="og-hb" id="chartByParty"></div></div>
+
+      <div class="og-card s12">
+        <h3 id="dayTableTitle">Orders Received — Today</h3>
+        <div class="og-tw"><table class="og-t">
+          <thead><tr><th>Order #</th><th>Party</th><th>Item</th><th>Qty</th><th>Type</th><th>Current Step</th><th>Status</th><th></th></tr></thead>
+          <tbody id="dayTableBody"><tr><td colspan="8" style="text-align:center;color:var(--color-fg-muted);padding:20px">Loading…</td></tr></tbody>
+        </table></div>
+      </div>
+
+      <div class="og-card s6"><h3>Monthly Trend</h3><div class="og-cols" id="chartMonthTrend"></div></div>
+      <div class="og-card s6"><h3>Late Orders By Step</h3><div class="og-hb" id="chartLateByStep"></div></div>
+    </div>
+  </div>
+
+  <!-- ALL ORDERS (placeholder, phase 2) -->
+  <div id="page-allorders" style="display:none">
+    <div class="og-card s12"><h3>All Orders</h3><p style="color:var(--color-fg-muted);font-size:13px">Filters + full order list — agla phase mein add hoga.</p></div>
+  </div>
+  <div id="page-delays" style="display:none">
+    <div class="og-card s12"><h3>Delays</h3><p style="color:var(--color-fg-muted);font-size:13px">Most-late orders + late-by-step detail — agla phase mein add hoga.</p></div>
+  </div>
+  <div id="page-dispatch" style="display:none">
+    <div class="og-card s12"><h3>Dispatch</h3><p style="color:var(--color-fg-muted);font-size:13px">Dispatch queue detail — agla phase mein add hoga.</p></div>
+  </div>
+
+  <div class="og-foot">
+    <b>Late</b> = planned dispatch date nikal gaya aur order abhi dispatch step par pending hai · <b>On-time</b> = dispatch step due date se pehle/us din complete hua · Week = Monday–Saturday ·
+    Source: MIDAP — Order To Delivery FMS 2 · Har ~15 min refresh hota hai (GitHub Actions)
+  </div>
+</div>
+</div>
+
+<div class="og-overlay" id="overlay" onclick="closeOrder()"></div>
+<div class="og-drawer" id="drawer">
+  <div class="og-dh">
+    <div><h2 id="dOrderId">—</h2><p class="sub" id="dOrderSub">—</p></div>
+    <button onclick="closeOrder()">✕</button>
+  </div>
+  <div class="og-dbody">
+    <p class="sectitle">Order Details</p>
+    <div class="og-kv" id="dKv"></div>
+    <p class="sectitle">Step Timeline</p>
+    <ul class="og-tl" id="dTimeline"></ul>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script>
+/* ===== Boilerplate shared with other Bliss apps (Universal Users login, same session key) ===== */
+const APP_SLUG='orders-live';
+const UU_COLLECTION='universal_users';
+const SESSION_KEY='pd_logged_user_v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+let db=null;
+try{
+  firebase.initializeApp({apiKey:"AIzaSyDxcG_Z24Bv3cAP0IJsMxhUSMdh_9TYWEg",authDomain:"bliss-gems-one.firebaseapp.com",projectId:"bliss-gems-one",storageBucket:"bliss-gems-one.firebasestorage.app",messagingSenderId:"702608135517",appId:"1:702608135517:web:d848197040efb3be5f04b4"});
+  db=firebase.firestore();
+}catch(e){ console.error('firebase init failed',e); }
+
+let users=[],currentUser=null;
+function loggedUser(){return users.find(x=>x.id===currentUser)||null}
+function isOrdersLiveAdmin(u){return !!(u&&u.appRoles&&(u.appRoles[APP_SLUG]==='admin'||u.appRoles[APP_SLUG]==='director'))}
+
+function doLogin(){
+  const uname=$('loginUsername').value.trim(),pass=$('loginPassword').value;
+  const msg=$('loginMsg');
+  const u=users.find(x=>String(x.username||'').toLowerCase()===uname.toLowerCase()&&x.active!==false);
+  if(!u||pass!==String(u.password||'1234')){msg.textContent='Invalid Username / Password';return}
+  if(!isOrdersLiveAdmin(u)){msg.textContent='Sirf Admin/Director is dashboard ko dekh sakte hain.';return}
+  localStorage.setItem(SESSION_KEY,u.id);
+  currentUser=u.id;
+  renderGate();
+}
+function doLogout(){localStorage.removeItem(SESSION_KEY);currentUser=null;renderGate();}
+
+function renderGate(){
+  const gateWrap=$('gateWrap'),appWrap=$('appWrap');
+  const u=loggedUser();
+  if(!currentUser||!u||!isOrdersLiveAdmin(u)){
+    gateWrap.style.display='flex';appWrap.style.display='none';
+    return;
+  }
+  gateWrap.style.display='none';appWrap.style.display='block';
+  renderAll();
+}
+
+function startUsersSync(){
+  if(!db)return;
+  db.collection(UU_COLLECTION).onSnapshot(snap=>{users=[];snap.forEach(d=>users.push(d.data()));renderGate();},err=>console.error('users sync error',err));
+}
+
+/* ===== Orders data (written every ~15 min by a GitHub Actions workflow, NOT a Firebase
+   Cloud Function - this project stays on the Spark/free plan, see
+   scripts/orders-live/refresh.js and .github/workflows/refresh-orders-live.yml) ===== */
+let snapshot=null; // {updatedAt, orders:[{orderNumber,party,item,qty,orderType,shape,size,quality,startedOn,status,currentStep,dispatchStepIndex,steps:[{name,status,dueOn,completedOn}]}]}
+let selectedDay=todayISO();
+function todayISO(){return new Date().toISOString().slice(0,10)}
+
+function startOrdersSync(){
+  if(!db)return;
+  db.collection('orders_live').doc('snapshot').onSnapshot(doc=>{
+    snapshot=doc.exists?doc.data():null;
+    renderAll();
+  },err=>{
+    console.error('orders_live sync error',err);
+    // A brand-new collection can be unreachable until a human adds the Firestore rule for it
+    // (same pattern as busy_import/scl_call_log elsewhere in this app family) - fail soft.
+    snapshot=snapshot||{orders:[],updatedAt:null,fetchError:true};
+    renderAll();
+  });
+}
+
+function isLate(order){
+  const step=order.steps[order.dispatchStepIndex];
+  return !!(step && step.status==='Pending' && step.dueOn && step.dueOn < todayISO());
+}
+function daysLate(order){
+  const step=order.steps[order.dispatchStepIndex];
+  if(!step||!step.dueOn)return 0;
+  const end=step.completedOn||todayISO();
+  const diff=Math.round((new Date(end)-new Date(step.dueOn))/86400000);
+  return diff>0?diff:0;
+}
+function isOpen(order){return order.status!=='All steps completed'}
+
+function renderAll(){
+  if(!$('appWrap')||$('appWrap').style.display==='none')return;
+  if(!snapshot){ $('insightLine').textContent='ℹ Data load ho raha hai…'; return; }
+  const orders=snapshot.orders||[];
+  $('lastUpdated').textContent = snapshot.fetchError
+    ? 'Data source abhi connect nahi hai (Firestore rule ya MIDAP secret pending)'
+    : (snapshot.updatedAt ? ('Last updated '+new Date(snapshot.updatedAt).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})) : '—');
+
+  const openOrders=orders.filter(isOpen);
+  const lateOrders=openOrders.filter(isLate);
+  const dispatchPending=openOrders.filter(o=>o.steps[o.dispatchStepIndex]&&o.steps[o.dispatchStepIndex].status==='Pending');
+  const today=todayISO();
+  const monthKey=today.slice(0,7);
+
+  $('tileReceivedToday').textContent=orders.filter(o=>o.startedOn===today).length;
+  $('tileLate').textContent=lateOrders.length;
+  $('tilePending').textContent=dispatchPending.length;
+  $('tileOverdue').textContent=lateOrders.length;
+  $('tileMonth').textContent=orders.filter(o=>(o.startedOn||'').slice(0,7)===monthKey).length;
+  $('delaysBadge').textContent=lateOrders.length;
+  $('dispatchBadge').textContent=dispatchPending.length;
+
+  const otdRows=orders.filter(o=>{const s=o.steps[o.dispatchStepIndex];return s&&s.completedOn;});
+  const otdOnTime=otdRows.filter(o=>{const s=o.steps[o.dispatchStepIndex];return s.completedOn<=s.dueOn;});
+  $('tileOtd').textContent = otdRows.length ? Math.round(100*otdOnTime.length/otdRows.length)+'%' : '—';
+
+  $('insightLine').textContent = lateOrders.length
+    ? ('ℹ '+lateOrders.length+' order(s) dispatch ke liye late hain, sabse zyada late: '+(lateOrders.sort((a,b)=>daysLate(b)-daysLate(a))[0]?.orderNumber||'-'))
+    : 'ℹ Koi order late nahi hai — sab dispatch schedule par hain.';
+
+  renderNewOrdersChart(orders);
+  renderStatusDonut(orders);
+  renderDispatchStack(dispatchPending);
+  renderByStage(openOrders);
+  renderByParty(openOrders);
+  renderDayTable(orders);
+  renderMonthTrend(orders);
+  renderLateByStep(openOrders);
+}
+
+function renderNewOrdersChart(orders){
+  const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(13-i));return d.toISOString().slice(0,10)});
+  const counts=days.map(d=>orders.filter(o=>o.startedOn===d).length);
+  const max=Math.max(1,...counts);
+  $('chartNewOrders').innerHTML=days.map((d,i)=>`<div class="barwrap"><div class="val">${counts[i]||''}</div><div class="bar" style="height:${Math.max(2,counts[i]/max*160)}px"></div><div class="dlabel">${d.slice(8,10)}/${d.slice(5,7)}</div></div>`).join('');
+}
+function renderStatusDonut(orders){
+  const groups={'Still going':0,'All steps completed':0,'Stopped part way':0,'No tasks yet':0};
+  orders.forEach(o=>{groups[o.status]=(groups[o.status]||0)+1});
+  const colors={'Still going':'var(--cds-chart-reference)','All steps completed':'var(--color-ok)','Stopped part way':'var(--color-bad)','No tasks yet':'var(--color-fg-muted)'};
+  const total=orders.length||1;
+  let acc=0;
+  const stops=Object.entries(groups).filter(([,v])=>v>0).map(([k,v])=>{
+    const from=acc/total*360;acc+=v;const to=acc/total*360;
+    return `${colors[k]} ${from}deg ${to}deg`;
+  }).join(',');
+  $('chartStatus').innerHTML=`<div class="og-donut-wrap">
+    <div style="width:92px;height:92px;border-radius:50%;background:conic-gradient(${stops||'var(--cds-chart-grid) 0deg 360deg'});display:flex;align-items:center;justify-content:center">
+      <div style="width:56px;height:56px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px">${total}</div>
+    </div>
+    <div class="og-legend">${Object.entries(groups).filter(([,v])=>v>0).map(([k,v])=>`<div class="row"><span class="dot" style="background:${colors[k]}"></span>${esc(k)} — ${v} (${Math.round(100*v/total)}%)</div>`).join('')}</div>
+  </div>`;
+}
+function renderDispatchStack(dispatchPending){
+  const today=todayISO();
+  const groups={late:0,today:0,later:0};
+  dispatchPending.forEach(o=>{
+    const due=o.steps[o.dispatchStepIndex].dueOn;
+    if(!due||due<today)groups.late++; else if(due===today)groups.today++; else groups.later++;
+  });
+  const total=dispatchPending.length||1;
+  $('chartDispatchStack').innerHTML=
+    `<div style="width:${groups.late/total*100}%;background:var(--color-bad)"></div>`+
+    `<div style="width:${groups.today/total*100}%;background:var(--color-warn)"></div>`+
+    `<div style="width:${groups.later/total*100}%;background:var(--color-ok)"></div>`;
+  $('chartDispatchLegend').innerHTML=`<div class="og-legend" style="flex-direction:row;gap:14px;flex-wrap:wrap">
+    <span class="row"><span class="dot" style="background:var(--color-bad)"></span>Late ${groups.late}</span>
+    <span class="row"><span class="dot" style="background:var(--color-warn)"></span>Due Today ${groups.today}</span>
+    <span class="row"><span class="dot" style="background:var(--color-ok)"></span>Later ${groups.later}</span>
+  </div>`;
+}
+function hbarList(id,rows){
+  const max=Math.max(1,...rows.map(r=>r[1]));
+  $(id).innerHTML=rows.map(([label,n])=>`<div class="row"><div class="lbl2">${esc(label)}</div><div class="track"><div class="fill" style="width:${Math.max(3,n/max*100)}%"></div></div><div class="n">${n}</div></div>`).join('')||'<p style="color:var(--color-fg-muted);font-size:12px">Koi data nahi.</p>';
+}
+function renderByStage(openOrders){
+  const m={};openOrders.forEach(o=>{m[o.currentStep]=(m[o.currentStep]||0)+1});
+  hbarList('chartByStage',Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8));
+}
+function renderByParty(openOrders){
+  const m={};openOrders.forEach(o=>{m[o.party]=(m[o.party]||0)+1});
+  hbarList('chartByParty',Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8));
+}
+function renderLateByStep(openOrders){
+  const m={};openOrders.filter(isLate).forEach(o=>{const n=o.currentStep;m[n]=(m[n]||0)+1});
+  hbarList('chartLateByStep',Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8));
+}
+function renderMonthTrend(orders){
+  const months=[...Array(6)].map((_,i)=>{const d=new Date();d.setMonth(d.getMonth()-(5-i));return d.toISOString().slice(0,7)});
+  const counts=months.map(m=>orders.filter(o=>(o.startedOn||'').slice(0,7)===m).length);
+  const max=Math.max(1,...counts);
+  $('chartMonthTrend').innerHTML=months.map((m,i)=>`<div class="barwrap"><div class="val">${counts[i]||''}</div><div class="bar" style="height:${Math.max(2,counts[i]/max*160)}px"></div><div class="dlabel">${m.slice(5,7)}/${m.slice(2,4)}</div></div>`).join('');
+}
+function pillFor(order){
+  if(!isOpen(order))return '<span class="og-pill og-ok"><span class="d"></span>Completed</span>';
+  if(isLate(order))return '<span class="og-pill og-bad"><span class="d"></span>'+daysLate(order)+' Day(s) Late</span>';
+  return '<span class="og-pill og-ok"><span class="d"></span>On Time</span>';
+}
+function setDay(d){ selectedDay=d||todayISO(); renderAll(); }
+function renderDayTable(orders){
+  const isToday=selectedDay===todayISO();
+  $('dayTableTitle').textContent='Orders Received — '+(isToday?'Today':selectedDay);
+  const rows=orders.filter(o=>o.startedOn===selectedDay);
+  $('dayTableBody').innerHTML = rows.length ? rows.map(o=>`
+    <tr>
+      <td>${esc(o.orderNumber)}</td><td>${esc(o.party)}</td><td>${esc(o.item)}</td><td>${esc(o.qty)}</td><td>${esc(o.orderType)}</td>
+      <td>${esc(o.currentStep)}</td><td>${pillFor(o)}</td>
+      <td><button class="og-eye" onclick="openOrder('${esc(o.orderNumber)}')">👁</button></td>
+    </tr>`).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--color-fg-muted);padding:20px">Is din koi order nahi mila.</td></tr>';
+}
+
+function goTab(tab){
+  document.querySelectorAll('.og-tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  ['overview','allorders','delays','dispatch'].forEach(p=>{$('page-'+p).style.display=(p===tab?'block':'none')});
+}
+
+function openOrder(orderNumber){
+  const o=(snapshot&&snapshot.orders||[]).find(x=>x.orderNumber===orderNumber);
+  if(!o)return;
+  $('dOrderId').textContent=o.orderNumber;
+  $('dOrderSub').textContent=o.party+' · '+o.item;
+  $('dKv').innerHTML=`
+    <div><div class="k">Party Name</div><div class="v">${esc(o.party)}</div></div>
+    <div><div class="k">Order Type</div><div class="v">${esc(o.orderType)}</div></div>
+    <div><div class="k">Item Name</div><div class="v">${esc(o.item)}</div></div>
+    <div><div class="k">Qty</div><div class="v">${esc(o.qty)}</div></div>
+    <div><div class="k">Shape / Size</div><div class="v">${esc(o.shape||'-')} · ${esc(o.size||'-')}</div></div>
+    <div><div class="k">Quality</div><div class="v">${esc(o.quality||'-')}</div></div>`;
+  $('dTimeline').innerHTML=(o.steps||[]).map(s=>{
+    const cls = s.status==='Completed' ? '' : (s.dueOn && s.dueOn<todayISO() ? 'late' : 'pending');
+    const when = s.status==='Completed' ? ('Completed · '+fmtDt(s.completedOn))
+      : (cls==='late' ? ('⚠ Due '+fmtDt(s.dueOn)+' — still pending') : 'Not started');
+    return `<li class="${cls}"><div class="dot2"></div><div class="step">${esc(s.name)}</div><div class="when">${when}</div></li>`;
+  }).join('');
+  $('overlay').classList.add('show');
+  $('drawer').classList.add('show');
+}
+function closeOrder(){ $('overlay').classList.remove('show'); $('drawer').classList.remove('show'); }
+function fmtDt(iso){ if(!iso)return '-'; try{return new Date(iso).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}catch(e){return iso} }
+
+(function boot(){
+  $('dayPicker').value=todayISO();
+  currentUser=localStorage.getItem(SESSION_KEY)||null;
+  startUsersSync();
+  startOrdersSync();
+  renderGate();
+})();
+window.addEventListener('storage',e=>{ if(e.key===SESSION_KEY){currentUser=localStorage.getItem(SESSION_KEY)||null;renderGate();} });
+</script>
+</body></html>
