@@ -90,9 +90,10 @@ function buildOrdersSnapshot(rows) {
 
 async function main() {
   if (!process.env.MIDAP_LICENSE_KEY) throw new Error('MIDAP_LICENSE_KEY env var is required');
-  const admin = require('firebase-admin');
-  admin.initializeApp({projectId: process.env.FIREBASE_PROJECT_ID});
-  const db = admin.firestore();
+  // @google-cloud/firestore, not firebase-admin - see healthcheck.js for why (Workload
+  // Identity Federation credential format firebase-admin's own loader rejects).
+  const {Firestore} = require('@google-cloud/firestore');
+  const db = new Firestore({projectId: process.env.FIREBASE_PROJECT_ID});
 
   const rows = await fetchOrderToDeliveryRows();
   if (rows.length) console.log('Sample raw row (check field names match pickField() candidates):', JSON.stringify(rows[0]));
