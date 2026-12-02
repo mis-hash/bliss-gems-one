@@ -1,0 +1,51 @@
+name: Remind Petty Cash first entry (WhatsApp)
+
+# Runs on a plain GitHub Actions runner, NOT a Firebase Cloud Function - same reason as
+# refresh-orders-live.yml (Spark/free plan, no Blaze, so Cloud Functions get no outbound
+# internet access at all). Stops sending on its own the moment pc_ledger has any entry -
+# see scripts/petty-cash/remind-first-entry.js.
+on:
+  schedule:
+    # GitHub Actions doesn't guarantee exact timing for scheduled workflows (it can run
+    # late under load), so this is "about every 10 minutes", not a precise guarantee.
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.GCP_SERVICE_ACCOUNT }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm --prefix scripts/petty-cash install --omit=dev
+      # Same secrets.*-in-a-condition restriction as the other workflows in this repo -
+      # route through env first, never branch a YAML `if:` directly on secrets.*.
+      - name: Check GREEN-API secrets configured
+        id: green_api_secret
+        env:
+          GREEN_ID: ${{ secrets.GREEN_API_INSTANCE_ID }}
+          GREEN_TOKEN: ${{ secrets.GREEN_API_TOKEN }}
+        run: |
+          if [ -n "$GREEN_ID" ] && [ -n "$GREEN_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Send reminder if Petty Cash still has no entries
+        if: steps.green_api_secret.outputs.ready == 'true'
+        run: node scripts/petty-cash/remind-first-entry.js
+        env:
+          GREEN_API_INSTANCE_ID: "${{ secrets.GREEN_API_INSTANCE_ID }}"
+          GREEN_API_TOKEN: "${{ secrets.GREEN_API_TOKEN }}"
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"
+          REMIND_TARGET_NAME: "Amit Yogi"

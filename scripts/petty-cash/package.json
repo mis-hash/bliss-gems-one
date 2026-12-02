@@ -1,0 +1,9 @@
+{
+  "name": "bliss-gems-one-petty-cash-reminders",
+  "description": "Standalone script (run by GitHub Actions on a schedule, NOT a Cloud Function - same reason as scripts/orders-live, this project stays on Firebase Spark/free, no Blaze) that WhatsApp-reminds a specific Doer to make Petty Cash's first ledger entry, until that first entry exists.",
+  "private": true,
+  "main": "remind-first-entry.js",
+  "dependencies": {
+    "@google-cloud/firestore": "^9.0.0"
+  }
+}
