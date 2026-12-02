@@ -39,7 +39,36 @@ lost) can pick up exactly where the previous session left off. Read this first.
   never assume by display-name matching alone.**
 - When asked for "link" with no other context, give the Bliss One hub link:
   https://bliss-gems-one.web.app/
-- Must stay on the Firebase **Spark (free)** plan — no paid features/APIs.
+- Must stay on the Firebase **Spark (free)** plan — no paid features/APIs. **Explicitly
+  reaffirmed Dec 2026** ("ni karna blnze" / "bina blaze") after a separate, concurrent
+  Claude Code session had already built a real Claude+MIDAP backend for Directors
+  Assistant (`functions/index.js`, merged via PR #297) that assumed Blaze — Blaze was
+  then explicitly declined, so that whole Cloud Functions backend is **permanently
+  non-functional** as committed: Spark gives Cloud Functions no outbound internet access
+  at all (to Anthropic or MIDAP), regardless of secrets. `functions/index.js` still
+  exists in the repo (harmless dead code) — do not assume it runs, and do not spend time
+  debugging its secrets/deploy unless the user revisits the Blaze decision.
+- **No-Blaze pattern for anything needing a scheduled job or an outbound API call**
+  (established Dec 2026 for Orders Live / Petty Cash reminders, see their sections below):
+  use a **GitHub Actions scheduled workflow** (`.github/workflows/*.yml`, `on: schedule` +
+  `workflow_dispatch`) running a plain Node script in `scripts/<name>/`, authenticated via
+  the existing `google-github-actions/auth@v2` step (`GCP_WORKLOAD_IDENTITY_PROVIDER` +
+  `GCP_SERVICE_ACCOUNT` secrets, same ones the hosting-deploy workflow already uses) —
+  GitHub's own runners have full internet access and no Firebase plan restriction, only
+  Cloud Functions are limited. **Critical gotcha confirmed real**: use
+  `@google-cloud/firestore`'s `new Firestore({projectId})`, **never** `firebase-admin`'s
+  `admin.initializeApp()`/`applicationDefault()` — firebase-admin's own credential loader
+  rejects the Workload Identity Federation "external_account" JSON that
+  `google-github-actions/auth@v2` writes to `GOOGLE_APPLICATION_CREDENTIALS`, even though
+  it's a valid credential (`FirebaseAppError: Invalid contents in the credentials file`).
+  `@google-cloud/firestore` uses `google-auth-library` directly, which does support it.
+  **Still-open blocker as of this file's last update**: even with that fix, a live test
+  run still failed with `PERMISSION_DENIED: Missing or insufficient permissions` on
+  Firestore writes — the `github-deployer@bliss-gems-one` service account's IAM role was
+  supposedly updated (Firestore write role added) but this was never confirmed working
+  across several retries. If you pick this back up, get a GCP IAM Console screenshot of
+  that service account's roles before assuming the role is actually in place — guessing
+  and retrying didn't converge last time.
 - **Standing rule, explicitly repeated by the user multiple times — treat as inviolable:**
   any change must be scoped ONLY to what was explicitly asked. Never touch, reset, or
   "clean up" existing Users, Doers, Roles, or any other data as a side effect of an
@@ -121,6 +150,32 @@ One more exists in `public/` but isn't part of the ten above:
   rates → adjustment % → final price. Looks like an earlier prototype of Purchase Price
   Estimator's core idea, built standalone rather than extending it — confirm with the user
   before assuming it should be merged into or replaced by Purchase Price Estimator.
+
+One more exists in `public/` but isn't part of the ten above:
+- **Orders Live — Directors** (`public/orders-live/index.html`) — a MIDAP-backed dashboard
+  for the **Order To Delivery FMS 2** process (built Dec 2026, modelled on a Claude Data
+  dashboard the user had already built called "Orders at a Glance", per a shared UI
+  blueprint PDF). Admin/Director-only (`appRoles['orders-live']`), same Universal Users
+  login pattern as every other app. **Not in `public/apps.json`** — reachable by direct
+  URL only, same as Sales Panel.
+  - **Only the Overview tab is built** (KPI tiles, new-orders trend, status donut,
+    dispatch-due stack, stage/party hbar breakdowns, a day table, a click-to-open
+    order-detail drawer with a step timeline) — All Orders / Delays / Dispatch are
+    placeholder pages, a deliberate phase-2 scope cut, not an oversight.
+  - **Data pipeline is the no-Blaze pattern above**: `scripts/orders-live/refresh.js`
+    (run by `.github/workflows/refresh-orders-live.yml`, ~every 15 min) calls MIDAP's
+    `fms_filter_data_fetch.php` for the process, groups rows into one order per
+    `record_reference` via `buildOrdersSnapshot()`, and writes a single cached snapshot to
+    `Firestore orders_live/snapshot` — the page just reads that one doc with a plain
+    `onSnapshot`. **MIDAP field-mapping caveat**: `pickField()`'s candidate field names in
+    `refresh.js` (due/completed dates, form answers) are best-effort guesses, never
+    confirmed against a real MIDAP response (no MIDAP license key was available while
+    building this) — check the first real run's logged sample row and adjust if needed.
+  - **Still pending** (as of this file's last update, independent of each other): the GCP
+    IAM blocker described above (blocks the Firestore write entirely); `MIDAP_LICENSE_KEY`
+    GitHub secret status unconfirmed; `orders_live` is a brand-new Firestore collection,
+    so if the client-side read 403s, add a security rule for it (see the brand-new
+    collection note under Shared architecture).
 
 ## Shared architecture
 
@@ -424,6 +479,23 @@ One more exists in `public/` but isn't part of the ten above:
   (`personId` set) is "pending verification" until reconciled; `PENDING_REMINDER_GAP_DAYS`
   controls when it's flagged overdue and eligible for the auto-reminder
   (`maybeAutoSendReminders`, `toggleAutoReminder` for the on/off switch).
+- **"Add Fund" (Cash In) is Admin/Director only** (`canAddFund()`) — an ordinary
+  Accountant cannot self-serve an Opening Balance entry; Admin/Director must create it,
+  then the target person just Accepts it from their own Pending Accept panel. Came up
+  during the Dec 2026 rollout: the user initially expected the Accountant (Amit Yogi) to
+  enter his own opening balance, which this role gate blocks by design.
+- **First-rollout WhatsApp reminder** (`scripts/petty-cash/remind-first-entry.js`, run by
+  `.github/workflows/remind-petty-cash-first-entry.yml`, ~every 10 min, Dec 2026): reminds
+  one named Doer (currently "Amit Yogi", set via the workflow's `REMIND_TARGET_NAME` env,
+  matched case-insensitively against `universal_users`) to accept their Opening Balance
+  entry, and **stops on its own the moment `pc_ledger` has any document at all** — a
+  one-time rollout nudge, not a recurring feature. Same no-Blaze
+  GitHub-Actions-plus-`@google-cloud/firestore` pattern as Orders Live (see above), reusing
+  the same `sendMessage`/phone-normalization shape as `sendRawWA()` in this app's own code.
+  Needs two GitHub secrets not otherwise used elsewhere in this repo:
+  `GREEN_API_INSTANCE_ID`, `GREEN_API_TOKEN` (the same GREEN-API account already
+  configured inside this app itself) — status unconfirmed as of this file's last update,
+  and blocked by the same GCP IAM Firestore-write issue noted above regardless.
 
 ## Fuel Tracker — specifics
 
@@ -669,6 +741,19 @@ One more exists in `public/` but isn't part of the ten above:
 3. **Sales Panel is missing from `public/apps.json`** (see "Sales Panel — specifics" above)
    — looks like an oversight, not deliberate, but hasn't been confirmed with the user
    either way. Flag it if the topic comes up rather than silently adding or leaving it out.
+4. **GCP IAM Firestore-write role for `github-deployer@bliss-gems-one`** — supposedly
+   added (for the no-Blaze GitHub Actions pattern, see above) but every live test as of
+   this file's last update still returned `PERMISSION_DENIED`. Get a screenshot of that
+   service account's actual IAM roles before assuming it's fixed, rather than guessing
+   and re-triggering the workflow again.
+5. **`ANTHROPIC_API_KEY`/`MIDAP_LICENSE_KEY`/`GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN`
+   GitHub secrets** — all pending/unconfirmed as of this file's last update. Directors
+   Assistant's real backend needs the first two (but is permanently non-functional
+   without Blaze regardless, see above); Orders Live needs the second; the Petty Cash
+   first-entry reminder needs the last two.
+6. **`functions/index.js` (Directors Assistant's real Claude+MIDAP backend, PR #297) is
+   permanently non-functional** per the explicit no-Blaze decision above — don't try to
+   get it deployed/working without the user first reversing that decision.
 
 ## Style reminders specific to this project
 
