@@ -2375,7 +2375,7 @@ function ledgerCardHtml(x,anyLedgerSpendOpen){
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="pill ${pillClass}">${pillLabel}</span>${loanRepaidBadge}${settledBadge}</div>
       <span class="pcLedgerCardAmt" style="color:${amtColor}">${sign}${fmtAmt(x.amount)}</span>
     </div>
-    <div class="pcLedgerCardSub"><b>${esc(x.person||'-')}</b></div>
+    <div class="pcLedgerCardSub">${x.slipNo?`<span style="color:var(--muted);font-weight:700">${esc(fmtSlipNo(x.slipNo))} · </span>`:''}<b>${esc(x.person||'-')}</b></div>
     ${x.note?`<div class="pcLedgerCardNote">${esc(x.note)}</div>`:''}
     <div class="pcLedgerCardMeta">${esc(x.date)}${deletedInfo(x)} · by ${esc(nameOfUserId(x.by))}</div>
     ${isReceivedFund(x)?`<div class="pcLedgerCardMeta" style="opacity:.75">✓ Accepted from Admin</div>`:''}
