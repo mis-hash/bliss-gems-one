@@ -130,7 +130,7 @@ function normalizePhone(p) {
 // by name, on behalf of Accounts, with no instruction/command phrasing (Directors are not
 // told what to do, only informed of the pending amount).
 function buildCaptionMessage(name, total) {
-  return `Dear Mr. ${name},\n\nAttached is your Petty Cash statement. Total pending amount: ${fmtAmt(total)} (Petty Cash Due).\n\nRegards,\nAccounts Department`;
+  return `Mr. ${name},\n\nAttached is your Petty Cash statement. Total pending amount: ${fmtAmt(total)} (Petty Cash Due).\n\nRegards,\nAccounts Department`;
 }
 
 async function sendPdfFileWA(api, phone, pdfBuffer, fileName, caption) {
