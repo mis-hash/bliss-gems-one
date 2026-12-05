@@ -1,6 +1,6 @@
 {
   "name": "bliss-gems-one-petty-cash-reminders",
-  "description": "Standalone scripts (run by GitHub Actions on a schedule, NOT a Cloud Function - same reason as scripts/orders-live, this project stays on Firebase Spark/free, no Blaze). remind-first-entry.js: WhatsApp-reminds a specific Doer to make Petty Cash's first ledger entry, until that first entry exists. send-director-pending-pdf.js: every Monday 10am IST, WhatsApps each Director their own Hisaab PDF, only if they have a pending amount.",
+  "description": "Standalone scripts (run by GitHub Actions on a schedule, NOT a Cloud Function - same reason as scripts/orders-live, this project stays on Firebase Spark/free, no Blaze). remind-first-entry.js: WhatsApp-reminds a specific Doer to make Petty Cash's first ledger entry, until that first entry exists. send-director-pending-pdf.js: every Monday 10am IST, WhatsApps each Director their own Hisaab PDF, only if they have a pending amount. remind-overdue.js: every hour during 9am-9pm IST, WhatsApps each Doer with an overdue (2+ day) unverified Cash Out a CRITICALLY DELAYED alert, skipping entries where they've already spent at least the full issued amount.",
   "private": true,
   "main": "remind-first-entry.js",
   "dependencies": {

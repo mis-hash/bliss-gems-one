@@ -1109,6 +1109,21 @@ async function addLedgerEntry(){
    Held entirely outside pc_ledger until Accepted, so no existing balance/report/CSV/Team
    Overview code needs to change - see addLedgerEntry() above for the full rationale. */
 function pcGenPendingId(){return 'PCP-'+Date.now()+'-'+Math.floor(Math.random()*1000)}
+// Simple sequential, 3-digit-padded Slip Number for a named Cash Out - lets Accounts and the
+// Doer refer to the exact same "Slip #001" unambiguously (e.g. in an Amount Top-up request),
+// without exposing Firestore's own auto-generated document id. A Firestore transaction avoids
+// two simultaneous Cash Out acceptances colliding on the same number.
+function fmtSlipNo(n){return 'Slip #'+String(n).padStart(3,'0')}
+async function nextSlipNo(){
+  const ref=db.collection('pc_settings').doc('slipCounter');
+  return db.runTransaction(async tx=>{
+    const doc=await tx.get(ref);
+    const last=doc.exists?(doc.data().lastSlipNo||0):0;
+    const next=last+1;
+    tx.set(ref,{lastSlipNo:next},{merge:true});
+    return next;
+  });
+}
 function pcAccountantLikeUsers(){return users.filter(u=>u.active!==false&&u.phone&&u.appRoles&&['accountant','admin','director'].includes(u.appRoles[APP_SLUG]))}
 function myPendingAcceptItems(){
   return pendingEntries.filter(p=>p.status==='pending'&&(p.type==='in'?canCloseLoan():p.personId===currentUser));
@@ -1146,9 +1161,10 @@ function renderPendingAcceptPanel(){
   const mine=myPendingAcceptItems();
   if(!mine.length){wrap.innerHTML='';return;}
   wrap.innerHTML=`<div class="panel" style="border-left:4px solid var(--g2)"><div class="ph"><span>⏳ Pending Accept</span></div><div class="pb">${mine.map(p=>{
-    const label=p.type==='in'?'Fund Add':'Cash Out';
+    const label=p.kind==='topup'?'Amount Top-up':(p.type==='in'?'Fund Add':'Cash Out');
+    const slipRef=p.kind==='topup'?(()=>{const iss=ledger.find(x=>x.id===p.issueId);return iss&&iss.slipNo?' · '+fmtSlipNo(iss.slipNo):'';})():'';
     return `<div class="item">
-      <span><b>${esc(label)} — ${fmtAmt(p.amount)}</b><br><small style="color:var(--muted)">By: ${esc(p.byName||nameOfUserId(p.by))}${p.note?' · '+esc(p.note):''} (${esc(p.date)})</small></span>
+      <span><b>${esc(label)} — ${fmtAmt(p.amount)}</b>${slipRef}<br><small style="color:var(--muted)">By: ${esc(p.byName||nameOfUserId(p.by))}${p.note?' · '+esc(p.note):''} (${esc(p.date)})</small></span>
       <span style="display:flex;gap:6px">
         <button class="btn small danger" onclick="pcRejectPending('${esc(p.id)}')">✕ Reject</button>
         <button class="btn small primary" onclick="pcAcceptPending('${esc(p.id)}')">✓ Accept</button>
@@ -1168,9 +1184,26 @@ async function pcAcceptPending(id){
   _pcResolving=true;
   try{
     const actor=loggedUser();
+    // Amount Top-up requests don't create a new ledger entry - they amend the EXISTING
+    // issue's own amount (same slip number), per Praveen's explicit ask: an overspent Cash
+    // Out should get its authorized amount raised to match reality, staying one record,
+    // rather than spawning a second entry that would fragment that Doer's hisaab.
+    if(p.kind==='topup'){
+      await db.collection('pc_ledger').doc(p.issueId).update({amount:firebase.firestore.FieldValue.increment(p.amount)});
+      await db.collection('pc_pending_entries').doc(id).update({status:'accepted',resolvedBy:currentUser,resolvedByName:actor?actor.name:currentUser,resolvedAt:new Date().toISOString()});
+      const creator=users.find(u=>u.id===p.by);
+      if(creator&&creator.phone)sendRawWA(creator.phone,`✅ Petty Cash Amount Top-up ${fmtAmt(p.amount)} accept ho gaya (${actor?actor.name:'-'}).\n\n${APP_URL}`);
+      toast('Accept ho gaya');
+      return;
+    }
     const priorBalance=p.type==='out'?computeBalance().balance:null;
     const payload={type:p.type,amount:p.amount,date:p.date,person:p.person,note:p.note,by:p.by,at:p.at};
     if(p.personId)payload.personId=p.personId;
+    // A named Cash Out (the only kind a Doer can later request an Amount Top-up against) gets
+    // a simple sequential Slip Number here, at the moment it actually becomes a real ledger
+    // entry - so it can be referenced unambiguously in that request without touching any
+    // pre-existing entry (those never had one, and are left exactly as they are).
+    if(p.type==='out'&&p.personId)payload.slipNo=await nextSlipNo();
     checkAndNotifyHighAmount(p.type,p.amount,p.date,p.person,p.note);
     await db.collection('pc_ledger').add(payload);
     if(p.type==='out')checkAndNotifyLowBalanceAfterOut(priorBalance,p.amount);
@@ -1347,6 +1380,39 @@ function openSpendingDetailModal(issueId){
   $('spendingDetailModal').classList.add('show');
 }
 function closeSpendingDetailModal(){$('spendingDetailModal')?.classList.remove('show');}
+// Amount Top-up: Accounts requests raising an overspent issue's own authorized amount (same
+// slip number, no new ledger entry) - the Doer must Accept it (via the existing "⏳ Pending
+// Accept" panel/pc_pending_entries flow, see pcAcceptPending()'s kind==='topup' branch)
+// before anything actually changes. Confirmed with Praveen after the Anil Saini overspend
+// case (₹3,000 issued, ₹4,150 spent, Remaining -₹1,150).
+function requestAmountTopupPrompt(issueId){
+  const x=ledger.find(e=>e.id===issueId);
+  if(!x)return;
+  const remaining=x.amount-issueSpentTotal(issueId);
+  const suggested=remaining<0?Math.abs(remaining):0;
+  const typed=prompt('Kitna Exceed Amount add karna hai?',suggested?String(suggested):'');
+  if(typed===null)return;
+  const amount=parseFloat(typed);
+  if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
+  requestAmountTopup(issueId,amount);
+}
+async function requestAmountTopup(issueId,amount){
+  if(!canCloseLoan()){alert('Sirf Accountant/Admin ya Super Admin ye request bhej sakte hain.');return}
+  const issue=ledger.find(x=>x.id===issueId);
+  if(!issue){alert('Entry nahi mili.');return}
+  if(issue.verified){alert('Yeh entry already verify/settle ho chuki hai.');return}
+  const actor=loggedUser();
+  const pending={id:pcGenPendingId(),kind:'topup',type:'out',issueId,amount,note:issue.note||'',personId:issue.personId,person:issue.person,by:actor?actor.id:'',byName:actor?actor.name:'',date:todayISO(),at:new Date().toISOString(),status:'pending'};
+  await db.collection('pc_pending_entries').doc(pending.id).set(pending);
+  const u=users.find(x=>x.id===issue.personId);
+  const slipLabel=issue.slipNo?fmtSlipNo(issue.slipNo):('Slip #'+issueId.slice(-4).toUpperCase());
+  if(u&&u.phone){
+    const msg=`🔔 *Petty Cash — Amount Top-up Request*\n\n${esc(u.name||issue.person)} ji, aapke ${slipLabel}${issue.note?' ("'+issue.note+'")':''} ke liye ${fmtAmt(amount)} extra amount add karne ki request hai. Kripya app mein jaake Accept/Reject karein.`;
+    await sendRawWA(u.phone,msg);
+  }
+  toast('Top-up request bhej di gayi');
+  closeSpendingDetailModal();
+}
 // Accounts/Admin/Super Admin confirms the itemized spend entries are legit, and if the
 // recipient physically handed back whatever wasn't spent, that gets recorded as a fresh
 // Cash In entry (so it adds back to the live Current Balance exactly like any other Cash
@@ -1407,7 +1473,7 @@ function renderMyIssuedCash(){
     const open=!!pcMyIssuedExpanded[x.id];
     return `<div class="pcLedgerCard" style="align-items:stretch">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;cursor:pointer" onclick="togglePcMyIssuedExpand('${esc(x.id)}')">
-        <span>${open?'🔽':'▶'} <b>${fmtAmt(x.amount)}</b> issued on ${esc(x.date)}${x.note?' — '+esc(x.note):''}</span>
+        <span>${open?'🔽':'▶'} ${x.slipNo?`<b>${esc(fmtSlipNo(x.slipNo))}</b> — `:''}<b>${fmtAmt(x.amount)}</b> issued on ${esc(x.date)}${x.note?' — '+esc(x.note):''}</span>
         ${x.verified?'<span class="pill repaid">✓ Verified &amp; Settled</span>':`<span class="pill" style="background:${remaining>0?'var(--amberbg)':'var(--mint)'};color:${remaining>0?'var(--amber)':'var(--g)'}">Remaining: ${fmtAmt(remaining)}</span>`}
       </div>
       ${open?`${mySpends.map(s=>`<div style="font-size:12px;color:var(--muted);padding-left:4px">— ${fmtAmt(s.amount)}${s.note?' • '+esc(s.note):''} (${esc(s.date)})${s.directorName?` <b style="color:var(--amber)">· ${esc(s.directorName)}</b>`:''}${s.proofDataUri?` <button class="btn small secondary" style="padding:2px 7px;font-size:10px" onclick="viewPcSpendProof('${esc(s.id)}')">📷 Photo</button>`:''}${(!x.verified&&s.by===currentUser)?` <button class="btn small secondary" style="padding:2px 7px;font-size:10px" onclick="openEditIssueSpendModal('${esc(s.id)}')">✏</button> <button class="btn small danger" style="padding:2px 7px;font-size:10px" onclick="deleteMyIssueSpend('${esc(s.id)}')">🗑</button>`:''}${superAdminUnlocked?` <button class="btn small danger" style="padding:2px 7px;font-size:10px" onclick="permanentlyDeleteIssueSpend('${esc(s.id)}')">✕</button>`:''}</div>`).join('')||'<div class="note" style="padding-left:4px">Abhi tak koi spending entry nahi daali gayi.</div>'}
@@ -2140,6 +2206,14 @@ function pcSpendBreakdownRowHtml(x){
         ? `<button class="btn small primary" onclick="verifyAndSettleSpending('${esc(x.id)}')">✓ Verify &amp; Receive Remaining ${fmtAmt(remaining)}</button>`
         : `<button class="btn small primary" onclick="verifyAndSettleSpending('${esc(x.id)}')">✓ Verify Spending (fully spent, nothing to receive)</button>`)
     : '';
+  // Doer has already spent >= the issued amount (Remaining negative) - the normal Verify
+  // button's "nothing to receive" wording would be misleading here (something IS owed back
+  // to the Doer). Accounts can instead raise this same slip's own amount to match reality
+  // (requestAmountTopupPrompt -> Doer Accept/Reject), confirmed with Praveen, rather than
+  // creating a second, confusing entry.
+  const topupBtn=(canVerify&&remaining<0)
+    ? `<button class="btn small secondary" onclick="requestAmountTopupPrompt('${esc(x.id)}')">➕ Exceed Amount Add Karein</button>`
+    : '';
   const spendRows=mySpends.length
     ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px">
         <thead><tr style="text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase"><th style="padding:0 6px 6px 0">Date</th><th style="padding:6px;background:var(--bluebg)">Amount</th><th style="padding:0 6px 6px 0">Note</th><th style="padding:0 6px 6px 0">Expense Type</th><th style="padding:0 6px 6px 0">Entry By</th></tr></thead>
@@ -2147,11 +2221,11 @@ function pcSpendBreakdownRowHtml(x){
       </table>`
     : '<div class="note" style="padding:6px 0">Abhi tak koi spending entry nahi daali gayi.</div>';
   return `<div style="border:1px solid var(--line);border-left:4px solid var(--g2);border-radius:11px;padding:10px 13px;margin:-4px 0 10px;background:var(--mint)">
-      <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">🔽 SPENDING BY ${esc(x.person||'-')} <span style="font-weight:400">(belongs to the card above ↑)</span></div>
+      <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">🔽 SPENDING BY ${esc(x.person||'-')}${x.slipNo?' · '+esc(fmtSlipNo(x.slipNo)):''} <span style="font-weight:400">(belongs to the card above ↑)</span></div>
       <div class="item"><span>Remaining</span><b>${fmtAmt(remaining)}</b></div>
       ${spendRows}
       ${x.verified?`<p class="note" style="margin-top:8px">Verified by ${esc(nameOfUserId(x.settledBy))} on ${esc((x.settledAt||'').slice(0,10))}${x.returnedAmount?' — '+fmtAmt(x.returnedAmount)+' cash received back.':''}</p>`:''}
-      ${verifyBtn?`<div style="margin-top:10px;text-align:right">${verifyBtn}</div>`:''}
+      ${(verifyBtn||topupBtn)?`<div style="margin-top:10px;text-align:right">${topupBtn} ${verifyBtn}</div>`:''}
     </div>`;
 }
 // "Active" here mirrors the SAME meaning as My Petty Cash's own Active/Verified & Settled
