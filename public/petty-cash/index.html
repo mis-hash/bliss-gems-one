@@ -2198,6 +2198,21 @@ function onLedgerFilterChange(){ledgerPageSize=25;renderLedger();}
 function loadMoreLedger(){ledgerPageSize+=25;renderLedger();}
 let pcLedgerExpanded={};
 function togglePcLedgerSpendExpand(id){ pcLedgerExpanded[id]=!pcLedgerExpanded[id]; renderLedger(); }
+// Removes one wrong entry from a slip's amountHistory audit trail (e.g. a mistaken Amount
+// Kam Karein line from before that feature existed/was removed) - Super Admin only, since
+// this edits history directly rather than reversing it through a normal action. Does NOT
+// touch the slip's own Amount field - pair with Super Admin's own "✎ Edit" button (which
+// already lets Amount/Date/Note be corrected directly) to fully clean up a mistake.
+async function deleteAmountHistoryEntry(issueId,index){
+  if(!superAdminUnlocked){alert('Sirf Super Admin history entry delete kar sakta hai.');return}
+  const x=ledger.find(e=>e.id===issueId);
+  if(!x||!Array.isArray(x.amountHistory)||!x.amountHistory[index])return;
+  if(!confirm('Ye history line hamesha ke liye delete ho jayegi. Confirm karein?'))return;
+  const next=x.amountHistory.slice();
+  next.splice(index,1);
+  await db.collection('pc_ledger').doc(issueId).update({amountHistory:next});
+  toast('History line delete ho gayi');
+}
 // Inline expand for a Cash Out row - mirrors the same "belongs to the row above" pattern used
 // elsewhere in this app family, so the Doer's spend items against this specific issue show up
 // right in the Ledger table instead of needing the separate View Spending modal.
@@ -2225,11 +2240,15 @@ function pcSpendBreakdownRowHtml(x){
   // reduce action, was tried and removed after a real data-entry mistake - Praveen asked to
   // take it out; amountHistory itself stays, since Exceed Add still logs to it, and a type
   // 'reduce' entry remains valid to display if one is ever present from before removal.)
+  // Super Admin can delete one wrong audit-history line (e.g. a mistaken "Amount Kam Karein"
+  // entry from before that feature was removed) without having to touch anything else on the
+  // slip - added after Praveen hit exactly this on a real entry and needed it cleaned up fast.
   const amountHistoryNote=(x.amountHistory&&x.amountHistory.length)
-    ? x.amountHistory.map(h=>{
+    ? x.amountHistory.map((h,i)=>{
         const sign=h.type==='reduce'?'-':'+';
         const label=h.type==='reduce'?'reduced':'Exceed added';
-        return `<p class="note" style="margin-top:6px">ℹ️ Original Issue: ${fmtAmt(x.originalAmount!==undefined?x.originalAmount:x.amount)} · ${sign}${fmtAmt(h.amount)} ${label} on ${esc((h.at||'').slice(0,10))} (by ${esc(h.byName||nameOfUserId(h.by))})</p>`;
+        const delBtn=superAdminUnlocked?` <button class="btn small danger" style="padding:1px 6px;font-size:10px" onclick="deleteAmountHistoryEntry('${esc(x.id)}',${i})">✕</button>`:'';
+        return `<p class="note" style="margin-top:6px">ℹ️ Original Issue: ${fmtAmt(x.originalAmount!==undefined?x.originalAmount:x.amount)} · ${sign}${fmtAmt(h.amount)} ${label} on ${esc((h.at||'').slice(0,10))} (by ${esc(h.byName||nameOfUserId(h.by))})${delBtn}</p>`;
       }).join('')
     : '';
   const spendRows=mySpends.length
