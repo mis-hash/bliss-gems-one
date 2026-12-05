@@ -431,6 +431,14 @@ tbody tr:hover td{background:#f7faf8}
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" onclick="closePcRejectReasonModal()">↩ Wapas Jaayein</button><button class="btn danger" onclick="confirmPcRejectWithReason()">✕ Reject Karein</button></div>
 </div></div>
 
+<div class="modal" id="editIssueSpendModal"><div class="box" style="width:min(420px,100%)">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h3 style="margin:0">✏ Spend Entry Edit Karein</h3><button class="btn small" onclick="closeEditIssueSpendModal()">✕</button></div>
+<div class="field" style="margin-bottom:10px"><label>Amount</label><input type="number" id="editIssueSpendAmt" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
+<div class="field" style="margin-bottom:10px"><label>Spent on what?</label><input id="editIssueSpendNote" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
+<div class="field"><label>Director Expense (optional)</label><select id="editIssueSpendDirector" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></select></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" onclick="closeEditIssueSpendModal()">Cancel</button><button class="btn primary" onclick="saveEditIssueSpend()">Save</button></div>
+</div></div>
+
 <datalist id="pcSpendNoteList"></datalist>
 
 <!-- Manage modal -->
@@ -1402,7 +1410,7 @@ function renderMyIssuedCash(){
         <span>${open?'🔽':'▶'} <b>${fmtAmt(x.amount)}</b> issued on ${esc(x.date)}${x.note?' — '+esc(x.note):''}</span>
         ${x.verified?'<span class="pill repaid">✓ Verified &amp; Settled</span>':`<span class="pill" style="background:${remaining>0?'var(--amberbg)':'var(--mint)'};color:${remaining>0?'var(--amber)':'var(--g)'}">Remaining: ${fmtAmt(remaining)}</span>`}
       </div>
-      ${open?`${mySpends.map(s=>`<div style="font-size:12px;color:var(--muted);padding-left:4px">— ${fmtAmt(s.amount)}${s.note?' • '+esc(s.note):''} (${esc(s.date)})${s.directorName?` <b style="color:var(--amber)">· ${esc(s.directorName)}</b>`:''}${s.proofDataUri?` <button class="btn small secondary" style="padding:2px 7px;font-size:10px" onclick="viewPcSpendProof('${esc(s.id)}')">📷 Photo</button>`:''}${superAdminUnlocked?` <button class="btn small danger" style="padding:2px 7px;font-size:10px" onclick="permanentlyDeleteIssueSpend('${esc(s.id)}')">✕</button>`:''}</div>`).join('')||'<div class="note" style="padding-left:4px">Abhi tak koi spending entry nahi daali gayi.</div>'}
+      ${open?`${mySpends.map(s=>`<div style="font-size:12px;color:var(--muted);padding-left:4px">— ${fmtAmt(s.amount)}${s.note?' • '+esc(s.note):''} (${esc(s.date)})${s.directorName?` <b style="color:var(--amber)">· ${esc(s.directorName)}</b>`:''}${s.proofDataUri?` <button class="btn small secondary" style="padding:2px 7px;font-size:10px" onclick="viewPcSpendProof('${esc(s.id)}')">📷 Photo</button>`:''}${(!x.verified&&s.by===currentUser)?` <button class="btn small secondary" style="padding:2px 7px;font-size:10px" onclick="openEditIssueSpendModal('${esc(s.id)}')">✏</button> <button class="btn small danger" style="padding:2px 7px;font-size:10px" onclick="deleteMyIssueSpend('${esc(s.id)}')">🗑</button>`:''}${superAdminUnlocked?` <button class="btn small danger" style="padding:2px 7px;font-size:10px" onclick="permanentlyDeleteIssueSpend('${esc(s.id)}')">✕</button>`:''}</div>`).join('')||'<div class="note" style="padding-left:4px">Abhi tak koi spending entry nahi daali gayi.</div>'}
       ${x.verified?`<div style="font-size:12px;color:var(--muted);padding-left:4px;margin-top:2px">Verified by ${esc(nameOfUserId(x.settledBy))} on ${esc((x.settledAt||'').slice(0,10))}${x.returnedAmount?' — '+fmtAmt(x.returnedAmount)+' cash received back.':''}</div>`:''}`:''}
       ${x.verified?'':`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
         <input type="number" id="issueSpendAmt_${esc(x.id)}" placeholder="Amount spent" style="width:120px;padding:7px;border:1px solid var(--line);border-radius:7px">
@@ -1884,6 +1892,64 @@ async function permanentlyDeleteIssueSpend(id){
   if(!confirm('Yeh spend entry hamesha ke liye delete ho jayegi. Confirm karein?'))return;
   await db.collection('pc_issue_spends').doc(id).delete();
   toast('Spend entry deleted');
+}
+/* ===== Doer self-edit/delete of their OWN spend entry — only while the parent Cash Out
+   issue is still "Active" (not yet verified/settled by Accounts). Separate from the Super
+   Admin's permanentlyDeleteIssueSpend above (which stays unrestricted, any time, as the
+   existing escape hatch) - this is the ordinary Doer's own self-service correction path for
+   a mistake they just made, locked the moment Accounts verifies the issue. */
+let editIssueSpendId=null;
+function openEditIssueSpendModal(id){
+  const s=issueSpends.find(x=>x.id===id);
+  if(!s){return}
+  if(s.by!==currentUser){alert('Sirf apni khud ki daali entry edit kar sakte hain.');return}
+  const issue=ledger.find(x=>x.id===s.issueId);
+  if(issue&&issue.verified){alert('Yeh entry Accounts ne already verify/settle kar di hai, ab edit nahi ho sakta.');return}
+  editIssueSpendId=id;
+  $('editIssueSpendAmt').value=s.amount||'';
+  $('editIssueSpendNote').value=s.note||'';
+  const dirSel=$('editIssueSpendDirector');
+  if(dirSel){
+    dirSel.innerHTML='<option value="">— Office Expense —</option>'+PC_DIRECTOR_NAMES.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    dirSel.value=s.directorName||'';
+  }
+  $('editIssueSpendModal').classList.add('show');
+}
+function closeEditIssueSpendModal(){
+  $('editIssueSpendModal')?.classList.remove('show');
+  editIssueSpendId=null;
+}
+let _editIssueSpendSaving=false;
+async function saveEditIssueSpend(){
+  if(_editIssueSpendSaving)return;
+  const id=editIssueSpendId;
+  const s=id?issueSpends.find(x=>x.id===id):null;
+  if(!s){closeEditIssueSpendModal();return}
+  if(s.by!==currentUser){alert('Sirf apni khud ki daali entry edit kar sakte hain.');closeEditIssueSpendModal();return}
+  const issue=ledger.find(x=>x.id===s.issueId);
+  if(issue&&issue.verified){alert('Yeh entry Accounts ne already verify/settle kar di hai, ab edit nahi ho sakta.');closeEditIssueSpendModal();return}
+  const amount=parseFloat($('editIssueSpendAmt')?.value);
+  const note=($('editIssueSpendNote')?.value||'').trim();
+  const directorName=$('editIssueSpendDirector')?$('editIssueSpendDirector').value:'';
+  if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
+  _editIssueSpendSaving=true;
+  try{
+    await db.collection('pc_issue_spends').doc(id).update({amount,note,directorName:directorName||'',editedAt:new Date().toISOString()});
+    toast('Spend entry update ho gaya');
+    closeEditIssueSpendModal();
+  }finally{
+    _editIssueSpendSaving=false;
+  }
+}
+async function deleteMyIssueSpend(id){
+  const s=issueSpends.find(x=>x.id===id);
+  if(!s)return;
+  if(s.by!==currentUser){alert('Sirf apni khud ki daali entry delete kar sakte hain.');return}
+  const issue=ledger.find(x=>x.id===s.issueId);
+  if(issue&&issue.verified){alert('Yeh entry Accounts ne already verify/settle kar di hai, ab delete nahi ho sakta.');return}
+  if(!confirm('Yeh spend entry delete karni hai?'))return;
+  await db.collection('pc_issue_spends').doc(id).delete();
+  toast('Spend entry delete ho gayi');
 }
 function computeBalance(){
   const live=liveLedger();
@@ -2541,11 +2607,6 @@ function renderDirectorDetail(){
     </div>
     <div style="display:flex;justify-content:space-between;padding:10px 16px;background:#f5f8f6;font-weight:700;font-size:13px;color:var(--muted)"><span>Total Expense (in this filter)</span><span>${fmtAmt(total)}</span></div>
     <div style="display:flex;justify-content:space-between;padding:14px 16px;background:var(--mint);font-weight:800;font-size:15px;color:${overallDue>0?'var(--red)':'var(--g)'}"><span>Total Due (Overall)</span><span>${fmtAmt(overallDue)}</span></div>
-    <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px dashed var(--line)">
-      <div style="flex:1;min-width:140px"><label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px">Expense Type</label><input id="dirDirectNote_${id}" autocomplete="off" oninput="pcFilterSpendSuggestions(this)" onfocus="pcFilterSpendSuggestions(this)" onblur="pcHideSpendSuggestions(this)" placeholder="e.g. Grocery" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
-      <div style="flex:0 0 110px"><label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px">Amount</label><input type="number" id="dirDirectAmt_${id}" placeholder="₹" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
-      <div style="flex:0 0 150px"><button class="btn primary" style="width:100%" onclick="addDirectorDirectSpend('${nSafe}')">➕ Add Expense</button></div>
-    </div>
     ${overallDue>0?`<div class="pb" style="background:var(--mint);border-top:1px solid var(--line)">
       <label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px;color:var(--g)">💰 Amount Received from ${esc(name)}</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2645,21 +2706,6 @@ function checkDirectorHisaabAutoSend(){
     if(ageMs<PC_HISAAB_AUTO_SEND_DAYS*24*60*60*1000)return;
     sendDirectorHisaabPdfWA(name,true);
   });
-}
-async function addDirectorDirectSpend(name){
-  if(!canCloseLoan()){alert('Sirf Accountant/Admin ya Super Admin ye add kar sakte hain.');return}
-  const id=dirId(name);
-  const noteEl=$('dirDirectNote_'+id),amtEl=$('dirDirectAmt_'+id);
-  const note=(noteEl?.value||'').trim();
-  const amount=parseFloat(amtEl?.value);
-  if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
-  if(note)await addPcSpendCategoryIfNew(note);
-  const actor=loggedUser();
-  const at=new Date().toISOString();
-  await db.collection('pc_issue_spends').add({issueId:null,amount,note,directorName:name,date:todayISO(),by:actor?actor.id:'',at});
-  if(noteEl)noteEl.value='';if(amtEl)amtEl.value='';
-  toast(name+' ke liye expense add ho gaya');
-  notifyDirectorSpend(name,amount,note,actor?actor.id:'',at);
 }
 // Full settlement only - partial Director payments are deliberately no longer allowed. The
 // amount field is auto-filled (and locked) to the exact current pending balance in the
