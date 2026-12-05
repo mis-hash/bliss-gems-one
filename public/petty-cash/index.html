@@ -1967,6 +1967,7 @@ async function addIssueSpend(issueId){
   const note=(noteEl?.value||'').trim();
   const directorName=directorEl?directorEl.value:'';
   if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
+  if(!note){alert('Spent on what? likhna zaroori hai.');return}
   if(note&&PC_SPEND_PROOF_REQUIRED[note]&&!proofEl?.files[0]){alert('"'+note+'" ke liye photo zaroori hai.');return}
   _issueSpendSubmitting=true;
   try{
