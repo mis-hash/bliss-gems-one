@@ -1124,6 +1124,34 @@ async function nextSlipNo(){
     return next;
   });
 }
+// One-time backfill (Super Admin, Manage -> Manage Records) - Praveen explicitly asked for
+// every past named Cash Out to get a Slip Number too, numbered by when it actually happened
+// (oldest first), same as new ones already get going forward. Only ever touches the `slipNo`
+// field on type:'out'+personId entries - nothing else on any entry, and no other collection.
+// Re-running it is safe/idempotent: it always renumbers the full set from 1 in date/time
+// order, so a slip's number can change if an older entry is later added/edited, but the
+// assignment itself never drifts out of chronological order.
+async function backfillSlipNumbers(){
+  if(!superAdminUnlocked){alert('Sirf Super Admin ye kar sakta hai.');return}
+  const targets=ledger.filter(x=>x.type==='out'&&x.personId&&!x.deletedAt)
+    .sort((a,b)=>String(a.at||a.date).localeCompare(String(b.at||b.date)));
+  if(!targets.length){alert('Koi named Cash Out entry nahi mili.');return}
+  if(!confirm(targets.length+' Cash Out entries ko date/time ke hisaab se Slip #001 se renumber karna hai? Kisi bhi entry ka abhi ka number badal sakta hai.'))return;
+  try{
+    for(let i=0;i<targets.length;i+=450){
+      const batch=db.batch();
+      targets.slice(i,i+450).forEach((x,j)=>{
+        batch.update(db.collection('pc_ledger').doc(x.id),{slipNo:i+j+1});
+      });
+      await batch.commit();
+    }
+    await db.collection('pc_settings').doc('slipCounter').set({lastSlipNo:targets.length},{merge:true});
+    toast(targets.length+' entries ko Slip Number mil gaya');
+  }catch(e){
+    console.error('backfillSlipNumbers failed:',e);
+    alert('Backfill karte waqt error aaya: '+(e.message||e));
+  }
+}
 function pcAccountantLikeUsers(){return users.filter(u=>u.active!==false&&u.phone&&u.appRoles&&['accountant','admin','director'].includes(u.appRoles[APP_SLUG]))}
 function myPendingAcceptItems(){
   return pendingEntries.filter(p=>p.status==='pending'&&(p.type==='in'?canCloseLoan():p.personId===currentUser));
@@ -2435,6 +2463,7 @@ function renderManage(){
       <button class="btn small" onclick="bulkRestoreRecords()">↩ Restore Selected</button>
       <button class="btn small danger" onclick="bulkPermanentlyDeleteRecords()">🗑 Delete Permanently Selected</button>
     </div>
+    <div style="margin-bottom:8px"><button class="btn small secondary" onclick="backfillSlipNumbers()">📑 Assign Slip Numbers to All Past Cash Out (one-time)</button></div>
     <div id="mRecordsList"></div>`;
     renderRecordsManageTab();
   }
