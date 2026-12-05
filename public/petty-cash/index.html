@@ -2420,9 +2420,9 @@ function renderLedger(){
   renderLedgerHistTabs();
   if(pcLedgerHistTab==='accept'){renderAcceptQueueList();return;}
   if(pcLedgerHistTab==='rejected'){renderRejectedQueueList();return;}
-  if(pcLedgerHistTab==='active'){renderLedgerCardList(ledger.filter(isAwaitingVerify).sort((a,b)=>String(b.date).localeCompare(String(a.date))),'Koi Hisaab verify pending nahi hai.');return;}
-  if(pcLedgerHistTab==='overdue'){renderLedgerCardList(ledger.filter(isOverdueVerify).sort((a,b)=>daysPendingVerify(b)-daysPendingVerify(a)),'Koi overdue Hisaab nahi hai.');return;}
-  if(pcLedgerHistTab==='issued'){renderLedgerCardList(ledger.filter(isIssuedByAccounts).sort((a,b)=>String(b.date).localeCompare(String(a.date))),'Koi Cash Out abhi tak issue nahi hui hai.');return;}
+  if(pcLedgerHistTab==='active'){renderLedgerCardList(ledger.filter(isAwaitingVerify).sort((a,b)=>(b.slipNo||0)-(a.slipNo||0)||String(b.date).localeCompare(String(a.date))),'Koi Hisaab verify pending nahi hai.');return;}
+  if(pcLedgerHistTab==='overdue'){renderLedgerCardList(ledger.filter(isOverdueVerify).sort((a,b)=>daysPendingVerify(b)-daysPendingVerify(a)||(b.slipNo||0)-(a.slipNo||0)),'Koi overdue Hisaab nahi hai.');return;}
+  if(pcLedgerHistTab==='issued'){renderLedgerCardList(ledger.filter(isIssuedByAccounts).sort((a,b)=>(b.slipNo||0)-(a.slipNo||0)||String(b.date).localeCompare(String(a.date))),'Koi Cash Out abhi tak issue nahi hui hai.');return;}
   if(pcLedgerHistTab==='verified'){renderLedgerCardList(ledger.filter(isVerifiedReceived).sort((a,b)=>String((b.settledAt||b.date)).localeCompare(String(a.settledAt||a.date))),'Koi Verified &amp; Received entry nahi hai.');return;}
   if(pcLedgerHistTab==='received'){renderLedgerCardList(ledger.filter(isReceivedFund).sort((a,b)=>String(b.date).localeCompare(String(a.date))),'Koi Received Fund entry nahi hai.');return;}
   const deletedN=ledger.filter(x=>x.deletedAt).length;
