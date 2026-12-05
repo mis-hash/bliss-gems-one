@@ -126,7 +126,14 @@ function normalizePhone(p) {
   return p;
 }
 
-async function sendPdfFileWA(api, phone, pdfBuffer, fileName) {
+// Respectful, informational-only wording confirmed with Praveen - addressed to the Director
+// by name, on behalf of Accounts, with no instruction/command phrasing (Directors are not
+// told what to do, only informed of the pending amount).
+function buildCaptionMessage(name, total) {
+  return `Dear Mr. ${name},\n\nAttached is your Petty Cash statement. Total pending amount: ${fmtAmt(total)} (Petty Cash Due).\n\nRegards,\nAccounts Department`;
+}
+
+async function sendPdfFileWA(api, phone, pdfBuffer, fileName, caption) {
   const id = String(api.idInstance || '').trim();
   const token = String(api.apiToken || '').trim();
   const base = String(api.baseUrl || 'https://api.green-api.com').replace(/\/$/, '');
@@ -137,6 +144,7 @@ async function sendPdfFileWA(api, phone, pdfBuffer, fileName) {
   form.append('chatId', p + '@c.us');
   form.append('file', new Blob([pdfBuffer], {type: 'application/pdf'}), fileName);
   form.append('fileName', fileName);
+  if (caption) form.append('caption', caption);
   const resp = await fetch(`${base}/waInstance${encodeURIComponent(id)}/sendFileByUpload/${encodeURIComponent(token)}`, {
     method: 'POST',
     body: form,
@@ -202,7 +210,7 @@ async function main() {
       const entries = directorPendingEntries(spendEntries, paymentEntries);
       const html = buildDirectorHisaabPdfHtml(name, entries, total, nameOfUserId);
       const pdfBuffer = await renderPdf(browser, html);
-      await sendPdfFileWA(api, phone, pdfBuffer, 'Petty Cash - Hisaab Due - ' + name + '.pdf');
+      await sendPdfFileWA(api, phone, pdfBuffer, 'Petty Cash - Hisaab Due - ' + name + '.pdf', buildCaptionMessage(name, total));
       console.log(name + ': pending ' + total + ', Hisaab PDF sent on WhatsApp.');
     }
   } finally {
