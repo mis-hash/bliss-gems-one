@@ -513,12 +513,11 @@ let PC_SPEND_CATEGORIES=['Food','Tea / Snacks','Conveyance','Fuel','Stationery',
 function loggedUser(){return users.find(x=>x.id===currentUser)||null}
 function myRole(){const u=loggedUser();return (u&&u.appRoles&&u.appRoles[APP_SLUG])||''}
 function canCloseLoan(){return superAdminUnlocked||['accountant','admin','director'].includes(myRole())}
-// Reducing an already-issued Cash Out's own amount (the opposite of Exceed Add) is a more
-// sensitive internal correction - restricted to Admin/Director/Super Admin, deliberately
-// narrower than canCloseLoan() (which also lets a plain Accountant through). Confirmed with
-// Praveen: applied directly by Admin, no Doer Accept step (an internal correction, unlike
-// Exceed Add which the Doer must agree to).
-function canAdminCorrectAmount(){return superAdminUnlocked||['admin','director'].includes(myRole())}
+// Reducing an already-issued Cash Out's own amount (the opposite of Exceed Add) - same
+// access level as Exceed Add/canCloseLoan() (Accountant/Admin/Director/Super Admin),
+// confirmed with Praveen. Applied directly, no Doer Accept step (an internal correction,
+// unlike Exceed Add which the Doer must agree to).
+function canAdminCorrectAmount(){return canCloseLoan()}
 // Add Fund (Cash In) is restricted to Admin/Director — Accountant/staff only Issue (Cash
 // Out), Loan Given, and Receive/Verify/Mark Repaid (already gated by canCloseLoan above).
 function canAddFund(){return superAdminUnlocked||['admin','director'].includes(myRole())}
@@ -1430,7 +1429,7 @@ async function requestAmountTopup(issueId,amount){
 // amount directly and logs it to the same amountHistory audit trail as Exceed Add, so anyone
 // viewing the slip later can see exactly what changed and who did it.
 function reduceIssueAmountPrompt(issueId){
-  if(!canAdminCorrectAmount()){alert('Sirf Admin/Director ya Super Admin amount kam kar sakte hain.');return}
+  if(!canAdminCorrectAmount()){alert('Sirf Accountant/Admin ya Super Admin amount kam kar sakte hain.');return}
   const x=ledger.find(e=>e.id===issueId);
   if(!x)return;
   const typed=prompt('Kitna amount kam karna hai? (Current: '+fmtAmt(x.amount)+')','');
@@ -1441,7 +1440,7 @@ function reduceIssueAmountPrompt(issueId){
   reduceIssueAmount(issueId,amount);
 }
 async function reduceIssueAmount(issueId,amount){
-  if(!canAdminCorrectAmount()){alert('Sirf Admin/Director ya Super Admin amount kam kar sakte hain.');return}
+  if(!canAdminCorrectAmount()){alert('Sirf Accountant/Admin ya Super Admin amount kam kar sakte hain.');return}
   const issueRef=db.collection('pc_ledger').doc(issueId);
   const issueSnap=await issueRef.get();
   if(!issueSnap.exists){alert('Entry nahi mili.');return}
