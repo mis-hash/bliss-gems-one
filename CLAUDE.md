@@ -62,13 +62,24 @@ lost) can pick up exactly where the previous session left off. Read this first.
   `google-github-actions/auth@v2` writes to `GOOGLE_APPLICATION_CREDENTIALS`, even though
   it's a valid credential (`FirebaseAppError: Invalid contents in the credentials file`).
   `@google-cloud/firestore` uses `google-auth-library` directly, which does support it.
-  **Still-open blocker as of this file's last update**: even with that fix, a live test
-  run still failed with `PERMISSION_DENIED: Missing or insufficient permissions` on
-  Firestore writes — the `github-deployer@bliss-gems-one` service account's IAM role was
-  supposedly updated (Firestore write role added) but this was never confirmed working
-  across several retries. If you pick this back up, get a GCP IAM Console screenshot of
-  that service account's roles before assuming the role is actually in place — guessing
-  and retrying didn't converge last time.
+  **GCP IAM Firestore-access blocker — RESOLVED Dec 2026**: for a long stretch, every live
+  test of every no-Blaze script (Orders Live, Petty Cash reminders) failed with
+  `PERMISSION_DENIED: Missing or insufficient permissions` on Firestore, despite the user
+  repeatedly believing/saying an IAM role had already been added. Guessing and re-triggering
+  the workflow never converged. What actually fixed it: got an actual GCP Console screenshot
+  of `github-deployer@bliss-gems-one.iam.gserviceaccount.com`'s IAM roles (IAM & Admin → IAM,
+  **project `bliss-gems-one` selected in the project switcher** — not "BLISS ONE", the
+  similarly-named wrong project from the gotcha above) and found it had only `Firebase
+  Hosting Admin` + `Service Usage Consumer` — **no Firestore role at all** had ever actually
+  been attached, despite prior belief otherwise. Fix: added **`Cloud Datastore User`**
+  (`roles/datastore.user`) to that service account via the pencil/edit icon on its IAM row →
+  "ADD ANOTHER ROLE" → search "Cloud Datastore User" → Save. Google's own UI said "may take
+  a few minutes to become active" — it took about 3-4 minutes to actually propagate; a
+  manual `workflow_dispatch` retry a few minutes after saving succeeded, confirmed across all
+  three Petty Cash reminder scripts (Overdue, Director PDF, first-entry). **The lesson that
+  held throughout**: never trust "I added the role" without an actual IAM Console screenshot
+  in hand — this is the second time this exact gap (user believes a role is set, it
+  demonstrably isn't) cost significant back-and-forth before being caught by actually looking.
 - **Standing rule, explicitly repeated by the user multiple times — treat as inviolable:**
   any change must be scoped ONLY to what was explicitly asked. Never touch, reset, or
   "clean up" existing Users, Doers, Roles, or any other data as a side effect of an
@@ -494,8 +505,9 @@ One more exists in `public/` but isn't part of the ten above:
   the same `sendMessage`/phone-normalization shape as `sendRawWA()` in this app's own code.
   Needs two GitHub secrets not otherwise used elsewhere in this repo:
   `GREEN_API_INSTANCE_ID`, `GREEN_API_TOKEN` (the same GREEN-API account already
-  configured inside this app itself) — status unconfirmed as of this file's last update,
-  and blocked by the same GCP IAM Firestore-write issue noted above regardless.
+  configured inside this app itself) — status still unconfirmed as of this file's last
+  update (the GCP IAM blocker that used to also block this one is now fixed, see above -
+  this script's remaining blocker, if any, is specifically these two secrets).
 
 ## Fuel Tracker — specifics
 
@@ -741,16 +753,19 @@ One more exists in `public/` but isn't part of the ten above:
 3. **Sales Panel is missing from `public/apps.json`** (see "Sales Panel — specifics" above)
    — looks like an oversight, not deliberate, but hasn't been confirmed with the user
    either way. Flag it if the topic comes up rather than silently adding or leaving it out.
-4. **GCP IAM Firestore-write role for `github-deployer@bliss-gems-one`** — supposedly
-   added (for the no-Blaze GitHub Actions pattern, see above) but every live test as of
-   this file's last update still returned `PERMISSION_DENIED`. Get a screenshot of that
-   service account's actual IAM roles before assuming it's fixed, rather than guessing
-   and re-triggering the workflow again.
+4. ~~GCP IAM Firestore-write role for `github-deployer@bliss-gems-one`~~ — **RESOLVED
+   Dec 2026**, see the full writeup above. It needed `Cloud Datastore User`
+   (`roles/datastore.user`), which had never actually been attached despite repeated belief
+   otherwise; confirmed working across Overdue/Director-PDF/first-entry reminders.
 5. **`ANTHROPIC_API_KEY`/`MIDAP_LICENSE_KEY`/`GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN`
-   GitHub secrets** — all pending/unconfirmed as of this file's last update. Directors
+   GitHub secrets** — all pending/unconfirmed as of this file's last update (the GCP IAM
+   blocker that used to also sit in front of these is now fixed, see above). Directors
    Assistant's real backend needs the first two (but is permanently non-functional
    without Blaze regardless, see above); Orders Live needs the second; the Petty Cash
-   first-entry reminder needs the last two.
+   first-entry reminder needs the last two. Note: the Director PDF and Overdue reminders do
+   NOT need `GREEN_API_INSTANCE_ID`/`GREEN_API_TOKEN` as secrets - they read GREEN-API
+   credentials straight from Firestore `app_config/greenapi`, the same doc the live app
+   itself uses, and both are confirmed working end-to-end already.
 6. **`functions/index.js` (Directors Assistant's real Claude+MIDAP backend, PR #297) is
    permanently non-functional** per the explicit no-Blaze decision above — don't try to
    get it deployed/working without the user first reversing that decision.
