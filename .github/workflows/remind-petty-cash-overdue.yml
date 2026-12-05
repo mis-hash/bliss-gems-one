@@ -1,0 +1,39 @@
+name: Remind Petty Cash overdue hisaab (WhatsApp)
+
+# Runs on a plain GitHub Actions runner, NOT a Firebase Cloud Function - same reason as the
+# other no-Blaze workflows in this repo (Spark/free plan, no Blaze, so Cloud Functions get no
+# outbound internet access at all). Every hour during business hours (9am-9pm IST), sends a
+# CRITICALLY DELAYED WhatsApp alert to each Doer with an overdue (2+ day) unverified Cash Out
+# - see scripts/petty-cash/remind-overdue.js for the exact rules (incl. skipping a Doer who
+# has already spent at least the full issued amount).
+on:
+  schedule:
+    # 9am-9pm IST = 03:30-15:30 UTC. GitHub Actions doesn't guarantee exact timing for
+    # scheduled workflows (it can run a little late under load).
+    - cron: '30 3-15 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.GCP_SERVICE_ACCOUNT }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm --prefix scripts/petty-cash install --omit=dev
+      # GREEN-API credentials come from Firestore app_config/greenapi - the same doc the live
+      # app itself reads - not a GitHub secret, so no secret-configured gate is needed here
+      # beyond the GCP auth above.
+      - name: Send overdue Doer reminders
+        run: node scripts/petty-cash/remind-overdue.js
+        env:
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"
