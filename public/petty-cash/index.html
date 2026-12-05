@@ -2607,13 +2607,6 @@ function renderDirectorDetail(){
     </div>
     <div style="display:flex;justify-content:space-between;padding:10px 16px;background:#f5f8f6;font-weight:700;font-size:13px;color:var(--muted)"><span>Total Expense (in this filter)</span><span>${fmtAmt(total)}</span></div>
     <div style="display:flex;justify-content:space-between;padding:14px 16px;background:var(--mint);font-weight:800;font-size:15px;color:${overallDue>0?'var(--red)':'var(--g)'}"><span>Total Due (Overall)</span><span>${fmtAmt(overallDue)}</span></div>
-    ${overallDue>0?`<div class="pb" style="border-top:1px dashed var(--line);background:#fff8e8">
-      <div class="note" style="color:var(--amber);font-weight:700">⚠ ${esc(name)} ka pending amount (${fmtAmt(overallDue)}) abhi settle nahi hua hai — naya expense tabhi add ho sakta hai jab "Mark as Fully Received" se pura pending settle ho jaaye.</div>
-    </div>`:`<div class="pb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px dashed var(--line)">
-      <div style="flex:1;min-width:140px"><label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px">Expense Type</label><input id="dirDirectNote_${id}" autocomplete="off" oninput="pcFilterSpendSuggestions(this)" onfocus="pcFilterSpendSuggestions(this)" onblur="pcHideSpendSuggestions(this)" placeholder="e.g. Grocery" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
-      <div style="flex:0 0 110px"><label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px">Amount</label><input type="number" id="dirDirectAmt_${id}" placeholder="₹" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px"></div>
-      <div style="flex:0 0 150px"><button class="btn primary" style="width:100%" onclick="addDirectorDirectSpend('${nSafe}')">➕ Add Expense</button></div>
-    </div>`}
     ${overallDue>0?`<div class="pb" style="background:var(--mint);border-top:1px solid var(--line)">
       <label style="display:block;font-size:11px;font-weight:bold;margin-bottom:5px;color:var(--g)">💰 Amount Received from ${esc(name)}</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2713,21 +2706,6 @@ function checkDirectorHisaabAutoSend(){
     if(ageMs<PC_HISAAB_AUTO_SEND_DAYS*24*60*60*1000)return;
     sendDirectorHisaabPdfWA(name,true);
   });
-}
-async function addDirectorDirectSpend(name){
-  if(!canCloseLoan()){alert('Sirf Accountant/Admin ya Super Admin ye add kar sakte hain.');return}
-  const id=dirId(name);
-  const noteEl=$('dirDirectNote_'+id),amtEl=$('dirDirectAmt_'+id);
-  const note=(noteEl?.value||'').trim();
-  const amount=parseFloat(amtEl?.value);
-  if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
-  if(note)await addPcSpendCategoryIfNew(note);
-  const actor=loggedUser();
-  const at=new Date().toISOString();
-  await db.collection('pc_issue_spends').add({issueId:null,amount,note,directorName:name,date:todayISO(),by:actor?actor.id:'',at});
-  if(noteEl)noteEl.value='';if(amtEl)amtEl.value='';
-  toast(name+' ke liye expense add ho gaya');
-  notifyDirectorSpend(name,amount,note,actor?actor.id:'',at);
 }
 // Full settlement only - partial Director payments are deliberately no longer allowed. The
 // amount field is auto-filled (and locked) to the exact current pending balance in the
