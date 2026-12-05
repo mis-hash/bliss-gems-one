@@ -513,11 +513,6 @@ let PC_SPEND_CATEGORIES=['Food','Tea / Snacks','Conveyance','Fuel','Stationery',
 function loggedUser(){return users.find(x=>x.id===currentUser)||null}
 function myRole(){const u=loggedUser();return (u&&u.appRoles&&u.appRoles[APP_SLUG])||''}
 function canCloseLoan(){return superAdminUnlocked||['accountant','admin','director'].includes(myRole())}
-// Reducing an already-issued Cash Out's own amount (the opposite of Exceed Add) - same
-// access level as Exceed Add/canCloseLoan() (Accountant/Admin/Director/Super Admin),
-// confirmed with Praveen. Applied directly, no Doer Accept step (an internal correction,
-// unlike Exceed Add which the Doer must agree to).
-function canAdminCorrectAmount(){return canCloseLoan()}
 // Add Fund (Cash In) is restricted to Admin/Director — Accountant/staff only Issue (Cash
 // Out), Loan Given, and Receive/Verify/Mark Repaid (already gated by canCloseLoan above).
 function canAddFund(){return superAdminUnlocked||['admin','director'].includes(myRole())}
@@ -1423,36 +1418,6 @@ async function requestAmountTopup(issueId,amount){
   }
   toast('Top-up request bhej di gayi');
 }
-// Reduce Issue Amount: the opposite of Exceed Add - an Admin/Director/Super Admin-only
-// internal correction (no Doer Accept step, confirmed with Praveen - "kam to waise hi
-// karenge internally") for when an issue was recorded too high. Lowers this SAME slip's own
-// amount directly and logs it to the same amountHistory audit trail as Exceed Add, so anyone
-// viewing the slip later can see exactly what changed and who did it.
-function reduceIssueAmountPrompt(issueId){
-  if(!canAdminCorrectAmount()){alert('Sirf Accountant/Admin ya Super Admin amount kam kar sakte hain.');return}
-  const x=ledger.find(e=>e.id===issueId);
-  if(!x)return;
-  const typed=prompt('Kitna amount kam karna hai? (Current: '+fmtAmt(x.amount)+')','');
-  if(typed===null)return;
-  const amount=parseFloat(typed);
-  if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
-  if(amount>=x.amount){alert('Kam karne wala amount, Issue ke Amount se kam hona chahiye.');return}
-  reduceIssueAmount(issueId,amount);
-}
-async function reduceIssueAmount(issueId,amount){
-  if(!canAdminCorrectAmount()){alert('Sirf Accountant/Admin ya Super Admin amount kam kar sakte hain.');return}
-  const issueRef=db.collection('pc_ledger').doc(issueId);
-  const issueSnap=await issueRef.get();
-  if(!issueSnap.exists){alert('Entry nahi mili.');return}
-  const issueData=issueSnap.data()||{};
-  if(issueData.verified){alert('Yeh entry already verify/settle ho chuki hai.');return}
-  const actor=loggedUser();
-  const historyEntry={type:'reduce',amount,at:new Date().toISOString(),by:currentUser,byName:actor?actor.name:currentUser};
-  const patch={amount:firebase.firestore.FieldValue.increment(-amount),amountHistory:firebase.firestore.FieldValue.arrayUnion(historyEntry)};
-  if(issueData.originalAmount===undefined)patch.originalAmount=issueData.amount||0;
-  await issueRef.update(patch);
-  toast('Amount kam kar diya gaya');
-}
 // Accounts/Admin/Super Admin confirms the itemized spend entries are legit, and if the
 // recipient physically handed back whatever wasn't spent, that gets recorded as a fresh
 // Cash In entry (so it adds back to the live Current Balance exactly like any other Cash
@@ -2254,14 +2219,12 @@ function pcSpendBreakdownRowHtml(x){
   const topupBtn=(canVerify&&remaining<0)
     ? `<button class="btn small secondary" onclick="requestAmountTopupPrompt('${esc(x.id)}')">➕ Exceed Amount Add Karein</button>`
     : '';
-  // Admin-only direct correction (opposite of Exceed Add) - no Doer Accept step, see
-  // reduceIssueAmount()'s own comment for why.
-  const reduceBtn=(canAdminCorrectAmount()&&!x.verified)
-    ? `<button class="btn small secondary" onclick="reduceIssueAmountPrompt('${esc(x.id)}')">➖ Amount Kam Karein</button>`
-    : '';
-  // Audit trail for any Exceed Add / Amount Kam Karein correction ever applied to this slip -
-  // so anyone looking at it later (Accounts, Director) can see exactly what changed and by
-  // whom, without having to dig through pc_pending_entries history.
+  // Audit trail for any Exceed Add correction ever applied to this slip - so anyone looking
+  // at it later (Accounts, Director) can see exactly what changed and by whom, without having
+  // to dig through pc_pending_entries history. ("Amount Kam Karein", the opposite direct-
+  // reduce action, was tried and removed after a real data-entry mistake - Praveen asked to
+  // take it out; amountHistory itself stays, since Exceed Add still logs to it, and a type
+  // 'reduce' entry remains valid to display if one is ever present from before removal.)
   const amountHistoryNote=(x.amountHistory&&x.amountHistory.length)
     ? x.amountHistory.map(h=>{
         const sign=h.type==='reduce'?'-':'+';
@@ -2281,7 +2244,7 @@ function pcSpendBreakdownRowHtml(x){
       ${spendRows}
       ${amountHistoryNote}
       ${x.verified?`<p class="note" style="margin-top:8px">Verified by ${esc(nameOfUserId(x.settledBy))} on ${esc((x.settledAt||'').slice(0,10))}${x.returnedAmount?' — '+fmtAmt(x.returnedAmount)+' cash received back.':''}</p>`:''}
-      ${(verifyBtn||topupBtn||reduceBtn)?`<div style="margin-top:10px;text-align:right">${reduceBtn} ${topupBtn} ${verifyBtn}</div>`:''}
+      ${(verifyBtn||topupBtn)?`<div style="margin-top:10px;text-align:right">${topupBtn} ${verifyBtn}</div>`:''}
     </div>`;
 }
 // "Active" here mirrors the SAME meaning as My Petty Cash's own Active/Verified & Settled
