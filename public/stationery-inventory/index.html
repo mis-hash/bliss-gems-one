@@ -606,8 +606,18 @@ function setMarketPerson(userId){
 // as the Requests page's auto-resend (Super Admin toggle, in-tab guard, per-item last-sent
 // date in masters so it fires at most once/day per item even across page reloads).
 let _marketReminderSent=false;
+// Only items with at least one real Stock In/Out transaction ever recorded - a test/dummy
+// item created in Item Master with 0 stock and a nonzero Min Level was showing up in this
+// WhatsApp request as "low stock" even though nobody has ever actually stocked or issued it
+// (Praveen's report: items like "tett"/"TEST" cluttering the Market Se Laane Wala message).
+// inLog/outLog are each capped at the last 200 (see startItemsSync above), so a genuinely
+// active item with more than 200 transactions on ONE side since this check was added would
+// still correctly count - this only risks missing a transaction older than that cap.
+function hasAnyTransaction(itemId){
+  return inLog.some(x=>x.item===itemId)||outLog.some(x=>x.item===itemId);
+}
 function computeLowStockMarketReminders(){
-  return items.filter(x=>(x.stock||0)<=(x.min||0)).map(x=>{
+  return items.filter(x=>(x.stock||0)<=(x.min||0)&&hasAnyTransaction(x.id)).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(x=>{
     const lastSent=(masters.marketReminders||{})[x.id]||null;
     const due=lastSent!==todayISO();
     return {...x,due};
