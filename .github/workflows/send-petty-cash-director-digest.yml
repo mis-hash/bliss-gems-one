@@ -1,0 +1,41 @@
+name: Send Petty Cash Director spend digest (WhatsApp)
+
+# Runs on a plain GitHub Actions runner, NOT a Firebase Cloud Function - same reason as the
+# other no-Blaze workflows in this repo (Spark/free plan, no Blaze, so Cloud Functions get no
+# outbound internet access at all). Every day at 7pm IST, sends each Director ONE consolidated
+# WhatsApp message listing every Director-tagged Petty Cash expense entry added since the last
+# run (not just "today" - see the comment at the top of the script for why) - see
+# scripts/petty-cash/director-spend-digest.js. Replaces the old real-time per-entry
+# notifyDirectorSpend() that used to fire from public/petty-cash/index.html itself.
+on:
+  schedule:
+    # 7:00 PM IST = 13:30 UTC. GitHub Actions doesn't guarantee exact timing for scheduled
+    # workflows (it can run a little late under load).
+    - cron: '30 13 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.GCP_SERVICE_ACCOUNT }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm --prefix scripts/petty-cash install --omit=dev
+      # GREEN-API credentials and Director phone numbers come from Firestore
+      # (app_config/greenapi, pc_settings/directorPhones) - the same docs the live app itself
+      # reads - not GitHub secrets, so no separate secret-configured gate is needed here beyond
+      # the GCP auth above.
+      - name: Send Director spend digest
+        run: node scripts/petty-cash/director-spend-digest.js
+        env:
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"

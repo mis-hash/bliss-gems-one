@@ -1995,7 +1995,6 @@ async function addIssueSpend(issueId){
     if(directorName)payload.directorName=directorName;
     await db.collection('pc_issue_spends').add(payload);
     toast('Spend entry added');
-    if(directorName)notifyDirectorSpend(directorName,amount,note,actor?actor.id:'',payload.at);
   }finally{
     _issueSpendSubmitting=false;
   }
@@ -2624,9 +2623,16 @@ function renderAdminPanel(){
    exact 3 names from ANY Petty Cash WhatsApp message sent via the normal sendRawWA() path.
    The user explicitly asked (2026-11-13) to enable WhatsApp notices specifically for Director
    spend entries, sent to the dedicated numbers in pc_settings/directorPhones ("⚙ Setting")
-   rather than any Universal Users phone - see sendDirectorPhoneWA()/notifyDirectorSpend(),
-   which deliberately do NOT go through isPettyCashNoticeExcluded(). The general Petty Cash
-   notice exclusion for these 3 names elsewhere in the app is untouched. */
+   rather than any Universal Users phone. Originally a real-time per-entry notifyDirectorSpend()
+   call fired from addIssueSpend() right here in the client - replaced (2026-12-07, Praveen's
+   explicit ask) with a single once-daily 7pm IST digest instead, one consolidated WhatsApp per
+   Director covering every entry tagged to them that day, since a busy day could fire 10+
+   separate messages for the same Director under the old approach. See
+   scripts/petty-cash/director-spend-digest.js (same no-Blaze GitHub Actions pattern as the
+   Overdue/Director-PDF reminders) - it deliberately does NOT go through
+   isPettyCashNoticeExcluded() either, same as sendDirectorPhoneWA() below still doesn't for the
+   Director Hisaab PDF send. The general Petty Cash notice exclusion for these 3 names
+   elsewhere in the app is untouched. */
 const PC_DIRECTOR_NAMES=['Hitesh Dusad','Nitesh Dusad','Ankur Khandelwal'];
 let pcSelectedDirector=PC_DIRECTOR_NAMES[0];
 function dirId(name){return String(name||'').replace(/\W+/g,'_')}
@@ -2796,19 +2802,9 @@ async function sendDirectorPhoneWA(phone,message){
 // Surfaces WHY a Director spend notice did/didn't go as a toast - this used to fail silently
 // (console-only), which made a real misconfiguration (missing GREEN-API creds, bad phone
 // number) indistinguishable from "working as intended, nothing to send" from the UI.
-async function notifyDirectorSpend(name,amount,note,actorId,atIso){
-  const phone=pcDirectorPhones[dirId(name)];
-  if(!phone)return;
-  const balance=directorBalance(name);
-  const message='🔔 *Bliss Gems & Minerals — Petty Cash*\n\n'+name+', aapke liye ek expense record hua hai:\n\n📝 '+(note||'(no note)')+'\n💰 '+fmtAmt(amount)+'\n👤 Added by: '+esc(nameOfUserId(actorId))+'\n📅 '+fmtDirPdfDateTime(atIso)+'\n\n*Total Pending: '+fmtAmt(balance)+'*';
-  const result=await sendDirectorPhoneWA(phone,message);
-  const reasons={'no-credentials':'WhatsApp nahi bheja: GREEN-API settings missing hain','invalid-phone':'WhatsApp nahi bheja: '+name+' ka number galat/incomplete hai','api-error':'WhatsApp nahi bheja: GREEN-API ne error diya','network-error':'WhatsApp nahi bheja: network error aaya'};
-  if(result==='sent')toast(name+' ko WhatsApp message bhej diya');
-  else if(reasons[result])toast(reasons[result]);
-}
 /* ===== Director Hisaab PDF - WhatsApp file send =====
-   Same dedicated Director Phone Numbers channel as notifyDirectorSpend (never
-   isPettyCashNoticeExcluded). Two ways this fires:
+   Same dedicated Director Phone Numbers channel the real-time per-entry notifyDirectorSpend()
+   used to use (never isPettyCashNoticeExcluded). Two ways this fires:
    1. Manually - the "📤 Send via WhatsApp" button next to the download button, for whenever
       Accounts wants to send it right now.
    2. Automatically - checkDirectorHisaabAutoSend(), a client-side best-effort check (this app
