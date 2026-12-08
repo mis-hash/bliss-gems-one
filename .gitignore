@@ -4,3 +4,4 @@ functions/node_modules/
 functions/.env*
 scripts/orders-live/node_modules/
 scripts/petty-cash/node_modules/
+scripts/collection-live/node_modules/

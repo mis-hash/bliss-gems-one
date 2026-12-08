@@ -1,0 +1,9 @@
+{
+  "name": "bliss-gems-one-collection-live-refresh",
+  "description": "Standalone script (run by GitHub Actions on a schedule, NOT a Cloud Function) that fetches MIDAP's Delivery To Collection Flow Chart data and writes a cached snapshot to Firestore for public/collection-live/index.html. Runs on a plain GitHub Actions runner precisely because it needs outbound internet access, which Firebase Cloud Functions only get on the Blaze (paid) plan - this repo stays on Spark (free).",
+  "private": true,
+  "main": "refresh.js",
+  "dependencies": {
+    "@google-cloud/firestore": "^9.0.0"
+  }
+}

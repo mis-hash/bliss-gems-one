@@ -1,0 +1,54 @@
+name: Refresh Collection Live (MIDAP)
+
+# Runs on a plain GitHub Actions runner, NOT a Firebase Cloud Function - this project stays
+# on the Firebase Spark (free) plan, which doesn't allow Cloud Functions outbound internet
+# access at all (needed to call MIDAP). See scripts/collection-live/refresh.js for why -
+# same no-Blaze pattern as refresh-orders-live.yml.
+on:
+  schedule:
+    # GitHub Actions doesn't guarantee exact timing for scheduled workflows (it can run
+    # late under load), so this is "about every 15 minutes", not a precise guarantee.
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.GCP_SERVICE_ACCOUNT }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm --prefix scripts/collection-live install --omit=dev
+      # MIDAP-independent: confirms the service account's Firestore IAM role on its own,
+      # so it can be checked without waiting on MIDAP_LICENSE_KEY too.
+      - name: Firestore permission healthcheck
+        run: node scripts/collection-live/healthcheck.js
+        env:
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"
+      # Same secrets.*-in-a-condition restriction as firebase-hosting-merge.yml - route
+      # through env first, never branch a YAML `if:` directly on secrets.*.
+      - name: Check MIDAP secret configured
+        id: midap_secret
+        env:
+          MIDAP_KEY: ${{ secrets.MIDAP_LICENSE_KEY }}
+        run: |
+          if [ -n "$MIDAP_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Refresh collection_live snapshot
+        if: steps.midap_secret.outputs.ready == 'true'
+        run: node scripts/collection-live/refresh.js
+        env:
+          MIDAP_LICENSE_KEY: "${{ secrets.MIDAP_LICENSE_KEY }}"
+          FIREBASE_PROJECT_ID: "${{ secrets.FIREBASE_PROJECT_ID }}"
