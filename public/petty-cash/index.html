@@ -1189,7 +1189,7 @@ function renderPendingAcceptPanel(){
   const mine=myPendingAcceptItems();
   if(!mine.length){wrap.innerHTML='';return;}
   wrap.innerHTML=`<div class="panel" style="border-left:4px solid var(--g2)"><div class="ph"><span>⏳ Pending Accept</span></div><div class="pb">${mine.map(p=>{
-    const label=p.kind==='topup'?'Amount Top-up':(p.type==='in'?'Fund Add':'Cash Out');
+    const label=p.kind==='topup'?(p.alsoVerify?'Hisaab Verify (Exceed)':'Amount Top-up'):(p.type==='in'?'Fund Add':'Cash Out');
     const slipRef=p.kind==='topup'?(()=>{const iss=ledger.find(x=>x.id===p.issueId);return iss&&iss.slipNo?' · '+fmtSlipNo(iss.slipNo):'';})():'';
     return `<div class="item">
       <span><b>${esc(label)} — ${fmtAmt(p.amount)}</b>${slipRef}<br><small style="color:var(--muted)">By: ${esc(p.byName||nameOfUserId(p.by))}${p.note?' · '+esc(p.note):''} (${esc(p.date)})</small></span>
@@ -1223,11 +1223,16 @@ async function pcAcceptPending(id){
       const historyEntry={type:'exceed',amount:p.amount,at:new Date().toISOString(),by:currentUser,byName:actor?actor.name:currentUser,requestedBy:p.by,requestedByName:p.byName};
       const patch={amount:firebase.firestore.FieldValue.increment(p.amount),amountHistory:firebase.firestore.FieldValue.arrayUnion(historyEntry)};
       if(issueData.originalAmount===undefined)patch.originalAmount=issueData.amount||0;
+      // This Top-up was raised by Verify itself (an overspent Hisaab) - the Doer's own Accept
+      // here is what actually finishes that Verify, not a separate later step. settledBy is
+      // whoever originally clicked Verify (p.by), not the Doer accepting - same "who verified
+      // it" meaning as the plain Verify path above.
+      if(p.alsoVerify){patch.verified=true;patch.settledAt=new Date().toISOString();patch.settledBy=p.by||'Unknown';patch.returnedAmount=0;}
       await issueRef.update(patch);
       await db.collection('pc_pending_entries').doc(id).update({status:'accepted',resolvedBy:currentUser,resolvedByName:actor?actor.name:currentUser,resolvedAt:new Date().toISOString()});
       const creator=users.find(u=>u.id===p.by);
-      if(creator&&creator.phone)sendRawWA(creator.phone,`✅ Petty Cash Amount Top-up ${fmtAmt(p.amount)} accept ho gaya (${actor?actor.name:'-'}).\n\n${APP_URL}`);
-      toast('Accept ho gaya');
+      if(creator&&creator.phone)sendRawWA(creator.phone,p.alsoVerify?`✅ Petty Cash Hisaab verify ho gaya - Exceed ${fmtAmt(p.amount)} accept kar diya gaya (${actor?actor.name:'-'}).\n\n${APP_URL}`:`✅ Petty Cash Amount Top-up ${fmtAmt(p.amount)} accept ho gaya (${actor?actor.name:'-'}).\n\n${APP_URL}`);
+      toast(p.alsoVerify?'Accept ho gaya - Hisaab verify ho gaya':'Accept ho gaya');
       return;
     }
     const priorBalance=p.type==='out'?computeBalance().balance:null;
@@ -1443,21 +1448,28 @@ function requestAmountTopupPrompt(issueId){
   if(!amount||amount<=0){alert('Amount sahi se bharein.');return}
   requestAmountTopup(issueId,amount);
 }
-async function requestAmountTopup(issueId,amount){
+// alsoVerify (Praveen's ask, Dec 2026): a Top-up raised because Accounts tried to Verify an
+// overspent entry must still get the DOER's own Accept before anything changes - same as any
+// other Exceed Add - rather than Accounts silently applying it on the Doer's behalf. Marks the
+// pending request so pcAcceptPending() also finishes the Verify once the Doer accepts.
+async function requestAmountTopup(issueId,amount,alsoVerify){
   if(!canCloseLoan()){alert('Sirf Accountant/Admin ya Super Admin ye request bhej sakte hain.');return}
   const issue=ledger.find(x=>x.id===issueId);
   if(!issue){alert('Entry nahi mili.');return}
   if(issue.verified){alert('Yeh entry already verify/settle ho chuki hai.');return}
   const actor=loggedUser();
   const pending={id:pcGenPendingId(),kind:'topup',type:'out',issueId,amount,note:issue.note||'',personId:issue.personId,person:issue.person,by:actor?actor.id:'',byName:actor?actor.name:'',date:todayISO(),at:new Date().toISOString(),status:'pending'};
+  if(alsoVerify)pending.alsoVerify=true;
   await db.collection('pc_pending_entries').doc(pending.id).set(pending);
   const u=users.find(x=>x.id===issue.personId);
   const slipLabel=issue.slipNo?fmtSlipNo(issue.slipNo):('Slip #'+issueId.slice(-4).toUpperCase());
   if(u&&u.phone){
-    const msg=`🔔 *Petty Cash — Amount Top-up Request*\n\n${esc(u.name||issue.person)} ji, aapke ${slipLabel}${issue.note?' ("'+issue.note+'")':''} ke liye ${fmtAmt(amount)} extra amount add karne ki request hai. Kripya app mein jaake Accept/Reject karein.`;
+    const msg=alsoVerify
+      ? `🔔 *Petty Cash — Hisaab Verify, Exceed Amount Pending*\n\n${esc(u.name||issue.person)} ji, aapka ${slipLabel}${issue.note?' ("'+issue.note+'")':''} verify ho raha hai - aapne ${fmtAmt(amount)} zyada kharch kiya hai. Kripya app mein jaake Accept karein taaki hisaab close ho sake.`
+      : `🔔 *Petty Cash — Amount Top-up Request*\n\n${esc(u.name||issue.person)} ji, aapke ${slipLabel}${issue.note?' ("'+issue.note+'")':''} ke liye ${fmtAmt(amount)} extra amount add karne ki request hai. Kripya app mein jaake Accept/Reject karein.`;
     await sendRawWA(u.phone,msg);
   }
-  toast('Top-up request bhej di gayi');
+  toast(alsoVerify?'Doer ko Exceed Accept ke liye bhej diya - unke accept karte hi Hisaab verify ho jayega':'Top-up request bhej di gayi');
 }
 // Accounts/Admin/Super Admin confirms the itemized spend entries are legit, and if the
 // recipient physically handed back whatever wasn't spent, that gets recorded as a fresh
@@ -1473,16 +1485,22 @@ async function verifyAndSettleSpending(issueId){
   // though its spend entries (Total Spent) reflect the real, larger total - a permanent gap
   // between Total Issue and Total Spent+Pending Hisaab that could never close on its own (a
   // real gap Praveen traced down, Dec 2026 - exactly what happened on Slip #003). Fixed by
-  // auto-applying the same Exceed Add bump Verify would otherwise have required separately,
-  // at the moment of verifying, so every settled entry's `amount` always matches what was
-  // actually spent - no silent gap ever gets left behind again.
+  // routing Verify through the SAME Exceed Add + Doer-Accept flow the manual "Exceed Amount
+  // Add Karein" button already uses (requestAmountTopup/pcAcceptPending), rather than Accounts
+  // silently bumping the amount on the Doer's behalf - confirmed with Praveen: the Doer must
+  // Accept it themselves, same as any other Exceed Add. The entry only actually becomes
+  // Verified once that Accept happens (see pcAcceptPending()'s alsoVerify branch).
   const overspent=remaining<0;
   const exceedAmt=overspent?Math.abs(remaining):0;
+  if(overspent){
+    if(!confirm('Doer ne '+fmtAmt(exceedAmt)+' zyada kharch kiya hai. Isko Doer ke paas Exceed Add Accept ke liye bhej diya jayega - unke accept karte hi Hisaab verify ho jayega. Bhejna hai?'))return;
+    await requestAmountTopup(issueId,exceedAmt,true);
+    closeSpendingDetailModal();
+    return;
+  }
   const msg=remaining>0
     ? 'Spending verify karein aur '+fmtAmt(remaining)+' cash wapas receive hua confirm karein?\n\nYeh amount ek nayi Cash In entry ke roop mein add ho jayega.'
-    : overspent
-      ? 'Doer ne '+fmtAmt(exceedAmt)+' zyada kharch kiya hai. Verify karne par ye amount automatically is Slip mein Exceed Add ho jayega (Doer ko ye extra amount dena baaki hai) - confirm karein?'
-      : 'Spending verify karein? (Pura amount spend ho chuka hai, wapas lene ko kuch nahi hai.)';
+    : 'Spending verify karein? (Pura amount spend ho chuka hai, wapas lene ko kuch nahi hai.)';
   if(!confirm(msg))return;
   const actor=loggedUser();
   try{
@@ -1497,19 +1515,9 @@ async function verifyAndSettleSpending(issueId){
         person:x.person||'',by:actor?actor.id:'',at:new Date().toISOString(),source:'verify_settle'
       });
     }
-    const patch={verified:true,settledAt:new Date().toISOString(),settledBy:actor?actor.id:'Unknown',returnedAmount:overspent?0:remaining};
-    if(overspent){
-      // Same shape as pcAcceptPending()'s own topup branch - so this slip's audit trail
-      // (amountHistory) reads identically whether the Exceed Add was requested separately
-      // beforehand or applied automatically here at Verify time.
-      const historyEntry={type:'exceed',amount:exceedAmt,at:new Date().toISOString(),by:actor?actor.id:'',byName:actor?actor.name:''};
-      patch.amount=firebase.firestore.FieldValue.increment(exceedAmt);
-      patch.amountHistory=firebase.firestore.FieldValue.arrayUnion(historyEntry);
-      if(x.originalAmount===undefined)patch.originalAmount=x.amount;
-    }
-    await db.collection('pc_ledger').doc(issueId).update(patch);
+    await db.collection('pc_ledger').doc(issueId).update({verified:true,settledAt:new Date().toISOString(),settledBy:actor?actor.id:'Unknown',returnedAmount:remaining});
     closeSpendingDetailModal();
-    toast('Spending verified'+(remaining>0?' aur balance receive ho gaya':(overspent?' aur Exceed Add ho gaya':'')));
+    toast('Spending verified'+(remaining>0?' aur balance receive ho gaya':''));
   }catch(e){ console.error('verify/settle failed',e); alert('Fail ho gaya, dobara try karein.'); }
 }
 // Keeps old Verified & Settled issues from burying the ones still awaiting spend entries -
