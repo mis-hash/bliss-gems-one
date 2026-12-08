@@ -1468,9 +1468,21 @@ async function verifyAndSettleSpending(issueId){
   if(!canCloseLoan()){alert('Sirf Accountant/Admin ya Super Admin spending verify kar sakte hain.');return}
   const x=ledger.find(e=>e.id===issueId);if(!x)return;
   const remaining=x.amount-issueSpentTotal(issueId);
+  // An overspent entry (remaining<0) settled WITHOUT first going through Exceed Add used to
+  // leave this slip's own `amount` field stuck at the original issued amount forever, even
+  // though its spend entries (Total Spent) reflect the real, larger total - a permanent gap
+  // between Total Issue and Total Spent+Pending Hisaab that could never close on its own (a
+  // real gap Praveen traced down, Dec 2026 - exactly what happened on Slip #003). Fixed by
+  // auto-applying the same Exceed Add bump Verify would otherwise have required separately,
+  // at the moment of verifying, so every settled entry's `amount` always matches what was
+  // actually spent - no silent gap ever gets left behind again.
+  const overspent=remaining<0;
+  const exceedAmt=overspent?Math.abs(remaining):0;
   const msg=remaining>0
     ? 'Spending verify karein aur '+fmtAmt(remaining)+' cash wapas receive hua confirm karein?\n\nYeh amount ek nayi Cash In entry ke roop mein add ho jayega.'
-    : 'Spending verify karein? (Pura amount spend ho chuka hai, wapas lene ko kuch nahi hai.)';
+    : overspent
+      ? 'Doer ne '+fmtAmt(exceedAmt)+' zyada kharch kiya hai. Verify karne par ye amount automatically is Slip mein Exceed Add ho jayega (Doer ko ye extra amount dena baaki hai) - confirm karein?'
+      : 'Spending verify karein? (Pura amount spend ho chuka hai, wapas lene ko kuch nahi hai.)';
   if(!confirm(msg))return;
   const actor=loggedUser();
   try{
@@ -1485,9 +1497,19 @@ async function verifyAndSettleSpending(issueId){
         person:x.person||'',by:actor?actor.id:'',at:new Date().toISOString(),source:'verify_settle'
       });
     }
-    await db.collection('pc_ledger').doc(issueId).update({verified:true,settledAt:new Date().toISOString(),settledBy:actor?actor.id:'Unknown',returnedAmount:remaining});
+    const patch={verified:true,settledAt:new Date().toISOString(),settledBy:actor?actor.id:'Unknown',returnedAmount:overspent?0:remaining};
+    if(overspent){
+      // Same shape as pcAcceptPending()'s own topup branch - so this slip's audit trail
+      // (amountHistory) reads identically whether the Exceed Add was requested separately
+      // beforehand or applied automatically here at Verify time.
+      const historyEntry={type:'exceed',amount:exceedAmt,at:new Date().toISOString(),by:actor?actor.id:'',byName:actor?actor.name:''};
+      patch.amount=firebase.firestore.FieldValue.increment(exceedAmt);
+      patch.amountHistory=firebase.firestore.FieldValue.arrayUnion(historyEntry);
+      if(x.originalAmount===undefined)patch.originalAmount=x.amount;
+    }
+    await db.collection('pc_ledger').doc(issueId).update(patch);
     closeSpendingDetailModal();
-    toast('Spending verified'+(remaining>0?' aur balance receive ho gaya':''));
+    toast('Spending verified'+(remaining>0?' aur balance receive ho gaya':(overspent?' aur Exceed Add ho gaya':'')));
   }catch(e){ console.error('verify/settle failed',e); alert('Fail ho gaya, dobara try karein.'); }
 }
 // Keeps old Verified & Settled issues from burying the ones still awaiting spend entries -
