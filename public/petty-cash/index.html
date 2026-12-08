@@ -2079,10 +2079,19 @@ function computeBalance(){
   const outstandingLoans=live.filter(x=>x.type==='loan'&&!x.repaid).reduce((s,x)=>s+(x.amount||0),0);
   const outstandingCount=live.filter(x=>x.type==='loan'&&!x.repaid).length;
   const balance=totalIn-totalOut-outstandingLoans;
-  return {totalIn,fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,outstandingLoans,outstandingCount,balance};
+  // Net Issue (Praveen's ask, Dec 2026): the "Total Issue" TILE should read as "money still out
+  // with Doers right now", not a lifetime-cumulative sum - so whatever has already come back via
+  // Verify & Receive is subtracted back out here. This is a DISPLAY-ONLY figure: totalOut/balance
+  // above (and every other use of totalOut - the Current Balance guard, CSV export, Team
+  // Overview's per-person Total Issued column) are deliberately left untouched, since those
+  // still need the real gross amount actually handed out to stay correct. netIssue nets neatly
+  // against fundAdded alone (fundAdded - netIssue == balance), which is exactly the simpler
+  // mental model asked for - no need to separately add Verify & Receive on the cash-in side.
+  const netIssue=totalOut-verifyReceiveTotal;
+  return {totalIn,fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,netIssue,outstandingLoans,outstandingCount,balance};
 }
 function renderDash(){
-  const {fundAdded,verifyReceiveTotal,totalOut,balance}=computeBalance();
+  const {fundAdded,verifyReceiveTotal,netIssue,balance}=computeBalance();
   // Total actually spent by recipients against issued cash (from their own "Cash Issued to
   // Me" spend entries) - a different number from Total Issue, which is just what was handed
   // out, not what's been accounted for yet. Also excludes any spend entry whose parent Issue
@@ -2097,7 +2106,7 @@ function renderDash(){
   // even though existing loan entries still count toward balance via computeBalance().
   const tiles=[
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
-    {label:'TOTAL ISSUE',val:fmtAmt(totalOut)},
+    {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
@@ -2585,7 +2594,7 @@ function goPage(id){
 function renderAdminPanel(){
   const wrap=$('adminStatTiles');
   if(!wrap)return;
-  const {fundAdded,verifyReceiveTotal,totalOut}=computeBalance();
+  const {fundAdded,verifyReceiveTotal,netIssue}=computeBalance();
   const pendingHisaab=computeAllPersonPendingTotals().reduce((s,r)=>s+r.issuedPending,0);
   const pendingAcceptAccounts=pendingAcceptByAccountsSummary();
   const pendingAcceptEmployee=pendingAcceptByEmployeeSummary();
@@ -2596,7 +2605,7 @@ function renderAdminPanel(){
   const tiles=[
     {label:'TOTAL FUND ADDED',val:fmtAmt(fundAdded)},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
-    {label:'TOTAL ISSUED (OUT)',val:fmtAmt(totalOut)},
+    {label:'TOTAL ISSUED (OUT)',val:fmtAmt(netIssue)},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING ACCEPT (ACCOUNTS)',val:fmtAmt(pendingAcceptAccounts.amount)+' ('+pendingAcceptAccounts.count+')',warn:pendingAcceptAccounts.count>0},
     {label:'PENDING ACCEPT (EMPLOYEE)',val:fmtAmt(pendingAcceptEmployee.amount)+' ('+pendingAcceptEmployee.count+')',warn:pendingAcceptEmployee.count>0},
