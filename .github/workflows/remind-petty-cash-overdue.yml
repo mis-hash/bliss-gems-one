@@ -2,15 +2,20 @@ name: Remind Petty Cash overdue hisaab (WhatsApp)
 
 # Runs on a plain GitHub Actions runner, NOT a Firebase Cloud Function - same reason as the
 # other no-Blaze workflows in this repo (Spark/free plan, no Blaze, so Cloud Functions get no
-# outbound internet access at all). Every hour during business hours (9am-9pm IST), sends a
-# CRITICALLY DELAYED WhatsApp alert to each Doer with an overdue (2+ day) unverified Cash Out
-# - see scripts/petty-cash/remind-overdue.js for the exact rules (incl. skipping a Doer who
-# has already spent at least the full issued amount).
+# outbound internet access at all). Asks for an hourly run; sends a CRITICALLY DELAYED
+# WhatsApp alert to each Doer with an overdue (3+ day) unverified Cash Out - see
+# scripts/petty-cash/remind-overdue.js for the exact rules (incl. skipping a Doer who has
+# already spent at least the full issued amount).
+#
+# Real incident, Dec 2026: this used to also gate on 9am-9pm IST business hours, since the
+# cron below asks for hourly runs. But GitHub Actions does not actually run this hourly for
+# this repo - confirmed via run logs, it fires roughly once a day at an effectively random
+# time. With the business-hours gate, most of those once-a-day firings landed outside the
+# window and silently did nothing, so reminders mostly never went out. The gate was removed -
+# see remind-overdue.js - so whenever GitHub actually runs this, it sends.
 on:
   schedule:
-    # 9am-9pm IST = 03:30-15:30 UTC. GitHub Actions doesn't guarantee exact timing for
-    # scheduled workflows (it can run a little late under load).
-    - cron: '30 3-15 * * *'
+    - cron: '30 * * * *'
   workflow_dispatch: {}
 
 permissions:

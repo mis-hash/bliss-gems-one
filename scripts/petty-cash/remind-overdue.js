@@ -1,12 +1,20 @@
-/* Sends an hourly, business-hours-only (9am-9pm IST) WhatsApp "CRITICALLY DELAYED" alert to
-   each Doer who has an overdue (2+ days pending verification) Cash Out issued to them in
-   Petty Cash - one message per overdue ledger entry, matching exactly what the app's own
-   "Overdue" tab shows (isOverdueVerify() in public/petty-cash/index.html: a type:'out' entry
-   with a personId, not yet verified, 2+ days old).
+/* Sends a WhatsApp "CRITICALLY DELAYED" alert to each Doer who has an overdue (3+ days
+   pending verification) Cash Out issued to them in Petty Cash - one message per overdue
+   ledger entry. Deliberately a stricter threshold (3+ days) than the app's own "Overdue"
+   tab (isOverdueVerify() in public/petty-cash/index.html, 2+ days) - Praveen's ask, Dec
+   2026: this WhatsApp alert should only fire once something is truly critically delayed,
+   not the moment it first crosses the in-app Overdue badge.
 
    Confirmed with Praveen: goes ONLY to the Doer (no Accountant/Admin escalation - that is a
-   separate, existing in-app Reports-page escalation and is left untouched), during business
-   hours only, wording finalized after a few rounds of review.
+   separate, existing in-app Reports-page escalation and is left untouched), wording finalized
+   after a few rounds of review.
+
+   No business-hours gate (removed Dec 2026, real incident): the cron below asks for hourly
+   runs, but GitHub Actions does not honor that for this repo - confirmed via actual run logs,
+   it fires roughly once a day at an effectively random time, not every hour. With a 9am-9pm
+   IST gate, most of those once-a-day firings landed outside the window and silently skipped,
+   so reminders mostly never went out at all. Removing the gate means whenever GitHub actually
+   runs this (whatever time that turns out to be), it sends - better than reliably skipping.
 
    Runs on GitHub Actions (no-Blaze pattern - this project stays on Firebase Spark/free, no
    Blaze, and Cloud Functions get no outbound internet access on Spark regardless of secrets -
@@ -19,20 +27,12 @@
    itself reads - not a separate GitHub secret, same pattern as
    send-director-pending-pdf.js. */
 
-const PENDING_REMINDER_GAP_DAYS = 2; // same threshold as isOverdueVerify() in the app
+const CRITICALLY_DELAYED_DAYS = 3; // stricter than the app's own 2-day isOverdueVerify() threshold
 
 function daysPendingVerify(dateStr) {
   return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000);
 }
 function fmtAmt(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
-
-// The cron itself is already scoped to 9am-9pm IST, but this is double-checked here too in
-// case of a manual workflow_dispatch run outside those hours.
-function isBusinessHoursIST(now) {
-  const istMinutes = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
-  const istHour = Math.floor(istMinutes / 60);
-  return istHour >= 9 && istHour < 21;
-}
 
 function normalizePhone(p) {
   p = String(p || '').replace(/\D/g, '');
@@ -62,8 +62,6 @@ function buildMessage(name, remaining, days) {
 }
 
 async function main() {
-  if (!isBusinessHoursIST(new Date())) { console.log('Outside business hours (9am-9pm IST) - skipping.'); return; }
-
   const {Firestore} = require('@google-cloud/firestore');
   const db = new Firestore({projectId: process.env.FIREBASE_PROJECT_ID});
 
@@ -89,7 +87,7 @@ async function main() {
     .map(d => ({id: d.id, ...d.data()}))
     .filter(x => x.type === 'out' && x.personId && !x.verified && !x.deletedAt)
     .map(x => ({...x, days: daysPendingVerify(x.date), remaining: (x.amount || 0) - issueSpentTotal(x.id)}))
-    .filter(x => x.days >= PENDING_REMINDER_GAP_DAYS);
+    .filter(x => x.days >= CRITICALLY_DELAYED_DAYS);
 
   if (!overdue.length) { console.log('No overdue entries right now.'); return; }
 

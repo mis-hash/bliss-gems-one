@@ -2024,7 +2024,14 @@ function openTripDetail(tripId){
   const transferSent=tripLedger(tripId).filter(l=>l.type==='transfer_out').reduce((s,l)=>s+Number(l.amount||0),0);
   const entries=tripLedger(tripId).filter(l=>NON_ADVANCE_LEDGER_TYPES.includes(l.type)).sort((a,b)=>b.at.localeCompare(a.at));
   const rows=entries.map(l=>ledgerEntryRow(l,canEditTripDates())).join('')||'<div class="row"><small>Koi expense nahi hai.</small></div>';
-  const settledNote=t.status==='closed'?`<div style="background:var(--mint);border:1.5px solid var(--g);border-radius:10px;padding:12px 14px;margin-top:10px;font-size:14px;font-weight:700;color:var(--g)">✓ Received ${money(t.returnedAmount||0)} <span style="background:#fff;border:1.5px solid var(--g);border-radius:99px;padding:3px 11px;font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap">${esc(t.returnedVia||'')}</span>${t.closedBy?`<br><span style="font-size:12px;font-weight:600">by ${esc(t.closedBy)}</span>`:''}</div>`:'';
+  // Praveen's ask, Dec 2026: this badge used to always say "Received", even for a trip
+  // closed Payable (finalBalance<0, company owes the Doer) - the Trip Summary PDF already
+  // got this right ("Payable to {name}" vs "Returned Amount"), this live badge didn't.
+  const settledPayable=(t.finalBalance||0)<0;
+  // Payable: returnedAmount is correctly 0 (nothing was received back) - the amount owed is
+  // the balance itself, shown as a positive figure, same as the main Payable tile elsewhere.
+  const settledAmt=settledPayable?Math.abs(t.finalBalance||0):(t.returnedAmount||0);
+  const settledNote=t.status==='closed'?`<div style="background:${settledPayable?'var(--redbg)':'var(--mint)'};border:1.5px solid ${settledPayable?'var(--red)':'var(--g)'};border-radius:10px;padding:12px 14px;margin-top:10px;font-size:14px;font-weight:700;color:${settledPayable?'var(--red)':'var(--g)'}">${settledPayable?'⚠ Payable':'✓ Received'} ${money(settledAmt)} <span style="background:#fff;border:1.5px solid ${settledPayable?'var(--red)':'var(--g)'};border-radius:99px;padding:3px 11px;font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap">${esc(t.returnedVia||'')}</span>${t.closedBy?`<br><span style="font-size:12px;font-weight:600">by ${esc(t.closedBy)}</span>`:''}</div>`:'';
   $('tripDetailBody').innerHTML=`<h3>${esc(t.id)} • ${esc(t.location)}</h3>
   <p style="font-size:13px;color:var(--muted);margin:-8px 0 12px">${esc(t.salesName)} • ${esc(t.purpose||'')} • Due ${esc(t.dueDate)} ${t.nocNumber?`• NOC ${esc(t.nocNumber)}`:''} ${canEditTripDates()?`<button class="btn" style="padding:2px 8px;font-size:11px;margin-left:6px" onclick="openEditTripModal('${esc(t.id)}')">✎ Edit Trip</button>`:''}</p>
   <div class="money" style="grid-template-columns:repeat(3,1fr)"><div class="m"><small>COMPANY ADVANCE</small><b>+ ${money(companyAdvance)}</b></div><div class="m"><small>PARTY CASH</small><b>+ ${money(partyCash)}</b></div><div class="m"><small>TRANSFER RECEIVED</small><b>+ ${money(transferReceived)}</b></div><div class="m"><small>TRANSFER SENT</small><b>- ${money(transferSent)}</b></div><div class="m"><small>SPENT</small><b>- ${money(expense)}</b></div><div class="m"><small>${balanceTileLabel(balance)}</small><b>${balanceTileValue(balance)}</b></div></div>
@@ -2103,9 +2110,20 @@ async function saveEditTrip(){
     patch.closedBy=$('editTripReceivedBy').value.trim();
     newReturnedAmt=Number($('editTripReceivedAmt').value)||0;
     oldReturnedAmt=t.returnedAmount||0;
+    // Praveen's ask, Dec 2026: same cap as Close Trip itself - a correction can't claim more
+    // was received than the trip's own current true balance allows, even though this field
+    // (unlike Close Trip's) stays editable rather than readonly, since a correction may
+    // legitimately need to go lower (e.g. fixing a typo) but never higher than reality.
+    const trueBalanceNow=tripIssued(_editTripId)-tripExpense(_editTripId);
+    const maxCorrection=Math.max(0,trueBalanceNow);
+    if(newReturnedAmt>maxCorrection){
+      msg.style.color='#b43a35';msg.textContent='Received Amount trip ke asli balance ('+money(maxCorrection)+') se zyada nahi ho sakta.';
+      return;
+    }
     if(newReturnedAmt!==oldReturnedAmt){
       if(!confirm('Received Amount '+money(oldReturnedAmt)+' se '+money(newReturnedAmt)+' kar diya jaaye? Sirf tabhi karein jab close karte waqt galat amount record hua ho.'))return;
       patch.returnedAmount=newReturnedAmt;
+      patch.finalBalance=trueBalanceNow;
       returnedAmtChanged=true;
     }
   }
