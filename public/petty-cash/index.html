@@ -2147,6 +2147,7 @@ function renderDash(){
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
     {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
+    {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
@@ -2686,6 +2687,7 @@ function renderAdminPanel(){
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
     {label:'TOTAL ISSUED (OUT)',val:fmtAmt(netIssue)},
+    {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING HISAAB (GROSS - BEFORE SPEND)',val:fmtAmt(pendingHisaabGross),warn:pendingHisaabGross>0},
     {label:'PENDING ACCEPT (ACCOUNTS)',val:fmtAmt(pendingAcceptAccounts.amount)+' ('+pendingAcceptAccounts.count+')',warn:pendingAcceptAccounts.count>0},
@@ -2765,6 +2767,13 @@ function directorBalance(name){
   const spent=directorSpendEntries(name).reduce((s,x)=>s+(x.amount||0),0);
   const paid=directorPaymentEntries(name).reduce((s,x)=>s+(x.amount||0),0);
   return spent-paid;
+}
+// Sum of all 3 directors' own Personal Spend entries (issueSpends tagged with a
+// directorName) - these are already included inside the main "Total Spent" tile (they're
+// ordinary issueSpends rows), so this is a breakout, not an addition, surfaced as its own
+// dashboard tile so Director-attributed spend is visible separately from employee spend.
+function directorSpendGrandTotal(){
+  return PC_DIRECTOR_NAMES.reduce((s,n)=>s+directorSpendEntries(n).reduce((ss,x)=>ss+(x.amount||0),0),0);
 }
 function selectDirector(name){pcSelectedDirector=name;renderDirectorsPage();}
 function pcDirFilteredEntries(name){
