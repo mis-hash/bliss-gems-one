@@ -2492,9 +2492,14 @@ function ledgerCardHtml(x,anyLedgerSpendOpen){
   const canExpandSpend=x.type==='out'&&x.personId;
   const isSpendOpen=canExpandSpend&&!!pcLedgerExpanded[x.id];
   const viewSpendBtn=canExpandSpend?`<button class="btn small secondary" onclick="togglePcLedgerSpendExpand('${esc(x.id)}')">${isSpendOpen?'🔽':'👁'} View Spending</button>`:'';
+  // Manual trigger for the same "CRITICALLY DELAYED" WhatsApp the GitHub Actions scheduled
+  // workflow sends (scripts/petty-cash/remind-overdue.js) - Praveen's ask, Dec 2026, since
+  // that scheduled job is best-effort (GitHub doesn't run it reliably hourly - see that
+  // script's own comment) and Accounts shouldn't have to wait for it to fire.
+  const sendReminderBtn=isOverdueVerify(x)?`<button class="btn small secondary" onclick="sendManualOverdueReminder('${esc(x.id)}')">📲 Send Reminder</button>`:'';
   // Receive Fund lives only inside the "View Spending" expand (pcSpendBreakdownRowHtml) - a
   // direct card-level shortcut was tried and then explicitly removed by the user.
-  const actions=[repayBtn,viewSpendBtn,editBtn,adminBtn,permBtn].filter(Boolean).join(' ');
+  const actions=[repayBtn,viewSpendBtn,sendReminderBtn,editBtn,adminBtn,permBtn].filter(Boolean).join(' ');
   const amtColor=x.type==='in'?'var(--g)':x.type==='out'?'var(--red)':'var(--amber)';
   const card=`<div class="pcLedgerCard${anyLedgerSpendOpen&&!isSpendOpen?' pcDimRow':''}">
     <div class="pcLedgerCardTop">
@@ -2508,6 +2513,21 @@ function ledgerCardHtml(x,anyLedgerSpendOpen){
     ${actions?`<div class="pcLedgerCardActions">${actions}</div>`:''}
   </div>`;
   return card+(isSpendOpen?pcSpendBreakdownRowHtml(x):'');
+}
+// Manual "Send Reminder" button (Overdue tab) - exact same wording/threshold as the
+// scheduled GitHub Actions job (scripts/petty-cash/remind-overdue.js's buildMessage), so a
+// Doer sees a consistent message whether it came from the scheduled run or a manual click.
+async function sendManualOverdueReminder(issueId){
+  const x=ledger.find(e=>e.id===issueId);
+  if(!x||!isOverdueVerify(x))return;
+  const phone=(users.find(u=>u.id===x.personId)||{}).phone;
+  if(!phone){alert('Is person ka phone number record mein nahi hai.');return}
+  const remaining=(x.amount||0)-issueSpentTotal(x.id);
+  const days=daysPendingVerify(x);
+  const name=nameOfUserId(x.personId);
+  const message=`🔴 *CRITICALLY DELAYED — Petty Cash*\n\n${name} ji, aapka ${fmtAmt(remaining)} ka Petty Cash hisaab ${days} din se pending hai.\n\n*Turant hisaab/receipt submit karein.*\n\nBy Accounts`;
+  const ok=await sendRawWA(phone,message);
+  toast(ok?'Reminder bhej diya gaya: '+name:'Reminder bhejne mein fail ho gaya.');
 }
 function renderAcceptQueueList(){
   const pending=pendingEntries.filter(p=>p.status==='pending');
