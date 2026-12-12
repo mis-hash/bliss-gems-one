@@ -206,6 +206,11 @@ tbody tr:hover td{background:#f7faf8}
 
   <div id="reconPanel"></div>
 
+  <button class="btn small secondary" id="statTilesToggleBtn" onclick="togglePcDashDetails()" style="margin-top:8px">🔍 More Details Dekhein</button>
+  <div id="statTilesExtraWrap" style="display:none;margin-top:8px">
+    <div class="cards" id="statTilesExtra"></div>
+  </div>
+
   <div id="pcSpendAuditWrap"></div>
 
   <div id="highAmountAlerts"></div>
@@ -2144,6 +2149,8 @@ function renderReconciliation(){
     <div style="font-size:13px;line-height:1.6">Fund ${esc(fmtAmt(fundAdded))} + Director ${esc(fmtAmt(directorPaymentTotal))} + Receive-back ${esc(fmtAmt(verifyReceiveTotal))} − Issue(Gross) ${esc(fmtAmt(totalOut))}${esc(loansPart)} = <b>Current Balance ${esc(fmtAmt(balance))}</b></div>
   </div></div>`;
 }
+let pcDashDetailsOpen=false;
+function togglePcDashDetails(){pcDashDetailsOpen=!pcDashDetailsOpen;renderDash();}
 function renderDash(){
   const {fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,outstandingLoans,netIssue,balance}=computeBalance();
   // Total actually spent by recipients against issued cash (from their own "Cash Issued to
@@ -2160,13 +2167,16 @@ function renderDash(){
   // Loan Given is retired (see addLedgerEntry()/openEntryModal()) - no Loan tile here anymore,
   // even though existing loan entries still count toward balance via computeBalance().
   const balanceSub=`Admin ${fmtAmt(fundAdded)} + Director ${fmtAmt(directorPaymentTotal)} + Receive-back(Emp) ${fmtAmt(verifyReceiveTotal)} − Issue(Gross) ${fmtAmt(totalOut)}${outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):''}`;
-  const tiles=[
-    // Praveen's ask, Dec 2026: keep this group of 4 adjacent - Fund In, Spent, Director In,
-    // and the Balance they net to - so the main cash story reads as one connected row.
+  // Praveen's ask, Dec 2026: the main story is just these 4 - Fund In, Spent, Director In,
+  // and the Balance they net to. Everything else is real but secondary, so it's tucked
+  // behind a "More Details" toggle instead of competing for attention on first glance.
+  const mainTiles=[
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
-    {label:'CURRENT BALANCE',val:fmtAmt(balance),sub:balanceSub},
+    {label:'CURRENT BALANCE',val:fmtAmt(balance),sub:balanceSub}
+  ];
+  const extraTiles=[
     {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
     {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
@@ -2176,7 +2186,11 @@ function renderDash(){
     {label:'PENDING ACCEPT',val:fmtAmt(pendingAccept.amount)+' ('+pendingAccept.count+')',warn:pendingAccept.count>0},
     {label:'PENDING HISAAB (DIRECTORS)',val:fmtAmt(directorsPending),warn:directorsPending>0}
   ];
-  $('statTiles').innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b>${t.sub?`<div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(t.sub)}</div>`:''}</div>`).join('');
+  const tileHtml=t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b>${t.sub?`<div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(t.sub)}</div>`:''}</div>`;
+  $('statTiles').innerHTML=mainTiles.map(tileHtml).join('');
+  if($('statTilesExtra'))$('statTilesExtra').innerHTML=extraTiles.map(tileHtml).join('');
+  if($('statTilesExtraWrap'))$('statTilesExtraWrap').style.display=pcDashDetailsOpen?'block':'none';
+  if($('statTilesToggleBtn'))$('statTilesToggleBtn').textContent=pcDashDetailsOpen?'🔼 Kam Dikhayein':'🔍 More Details Dekhein';
   renderSpendAudit();
   renderReconciliation();
 }
