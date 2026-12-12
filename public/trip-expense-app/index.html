@@ -433,7 +433,8 @@ let messageTemplates={
   booking_pending:'📚 *Booking Pending — 1+ day*\n{name} • {location} • {tripId}\nNOC: {noc}\n\nPlease mark booking soon:\n{link}',
   booking_pending_urgent:'🔴 *URGENT — Booking Pending {daysPending}+ days!*\n{name} • {location} • {tripId}\nNOC: {noc}\n\nMarking this as booked is mandatory — please do it now:\n{link}',
   reassigned:'📋 Trip Aapko Assign Ki Gayi Hai\nLocation: {location}\nHisaab Due: {due}\nTrip: {tripId}\nCurrent Balance: {balance}',
-  no_spending:'⚠️ Spending Check\n{name}, it has been {days} days since your {location} trip was issued, and no expense entry has been logged yet.\nAre you facing any issue with the app, or is the spending still pending? Please update soon.\nTrip: {tripId}'
+  no_spending:'⚠️ Spending Check\n{name}, it has been {days} days since your {location} trip was issued, and no expense entry has been logged yet.\nAre you facing any issue with the app, or is the spending still pending? Please update soon.\nTrip: {tripId}',
+  received_amt_corrected:'✏️ Received Amount Correct Kiya Gaya\n{name} • {location} • {tripId}\nPehle: {oldAmount}\nAb: {newAmount}\nCorrect kiya by: {correctedBy}'
 };
 let currentUser=null;
 let usersStarted=false,usersLoaded=false,tripsStarted=false,ledgerStarted=false,ledgerLoaded=false,settingsStarted=false,optionsStarted=false,ledgerHeadsStarted=false,activityStarted=false,templatesStarted=false,expenseCategoriesStarted=false;
@@ -2090,8 +2091,9 @@ async function saveEditTrip(){
     patch.salesName=newSales?newSales.name:salesId;
     newSalesForNotify=newSales;
   }
-  let returnedAmtChanged=false,oldReturnedAmt=0,newReturnedAmt=0;
+  let returnedAmtChanged=false,oldReturnedAmt=0,newReturnedAmt=0,oldClosedBy='';
   if(t&&t.status==='closed'){
+    oldClosedBy=t.closedBy||'';
     patch.closedBy=$('editTripReceivedBy').value.trim();
     newReturnedAmt=Number($('editTripReceivedAmt').value)||0;
     oldReturnedAmt=t.returnedAmount||0;
@@ -2117,6 +2119,17 @@ async function saveEditTrip(){
   // to them, instead of silently finding out only when they open the app.
   if(newSalesForNotify && notifySettings.issued && newSalesForNotify.phone){
     sendWA(newSalesForNotify.phone,renderTemplate(messageTemplates.reassigned,{location,due,tripId:_editTripId,balance:money(tripOutstanding(_editTripId))}));
+  }
+  // Received Amount correction (Praveen's ask, Dec 2026) - goes only to the two people who
+  // actually need to know: the Sales Person whose trip this is, and whoever originally
+  // closed the trip (the name BEFORE this save, not any new name typed in the same edit) -
+  // not a broadcast to Admin/Accounts/Directors like a fresh Close Trip would be.
+  if(returnedAmtChanged){
+    const correctionMsg=renderTemplate(messageTemplates.received_amt_corrected,{name:t.salesName,location:t.location,tripId:_editTripId,oldAmount:money(oldReturnedAmt),newAmount:money(newReturnedAmt),correctedBy:(myUserObj()||{}).name||currentUser});
+    const salesUser=users.find(u=>u.id===t.salesId);
+    if(salesUser&&salesUser.phone)sendWA(salesUser.phone,correctionMsg);
+    const closerUser=findUserByName(oldClosedBy);
+    if(closerUser&&closerUser.phone&&closerUser.id!==t.salesId)sendWA(closerUser.phone,correctionMsg);
   }
   if(btn)btn.disabled=false;
   hide('editTripModal');
