@@ -2129,7 +2129,7 @@ function computeBalance(){
   return {totalIn,fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,netIssue,outstandingLoans,outstandingCount,balance};
 }
 function renderDash(){
-  const {fundAdded,verifyReceiveTotal,netIssue,balance}=computeBalance();
+  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,netIssue,balance}=computeBalance();
   // Total actually spent by recipients against issued cash (from their own "Cash Issued to
   // Me" spend entries) - a different number from Total Issue, which is just what was handed
   // out, not what's been accounted for yet. Also excludes any spend entry whose parent Issue
@@ -2148,6 +2148,7 @@ function renderDash(){
     {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
+    {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING HISAAB (GROSS - BEFORE SPEND)',val:fmtAmt(pendingHisaabGross),warn:pendingHisaabGross>0},
     {label:'PENDING ACCEPT',val:fmtAmt(pendingAccept.amount)+' ('+pendingAccept.count+')',warn:pendingAccept.count>0},
@@ -2671,7 +2672,7 @@ function goPage(id){
 function renderAdminPanel(){
   const wrap=$('adminStatTiles');
   if(!wrap)return;
-  const {fundAdded,verifyReceiveTotal,netIssue}=computeBalance();
+  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,netIssue}=computeBalance();
   const pendingHisaab=computeAllPersonPendingTotals().reduce((s,r)=>s+r.issuedPending,0);
   const pendingHisaabGross=pendingHisaabGrossTotal();
   const pendingAcceptAccounts=pendingAcceptByAccountsSummary();
@@ -2683,6 +2684,7 @@ function renderAdminPanel(){
   const tiles=[
     {label:'TOTAL FUND ADDED',val:fmtAmt(fundAdded)},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
+    {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
     {label:'TOTAL ISSUED (OUT)',val:fmtAmt(netIssue)},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING HISAAB (GROSS - BEFORE SPEND)',val:fmtAmt(pendingHisaabGross),warn:pendingHisaabGross>0},
