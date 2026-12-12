@@ -347,7 +347,7 @@ if(window.self!==window.top){
 <div class="modal" id="closeTripModal"><div class="box" style="width:min(460px,100%)">
 <h3>Verify &amp; Close</h3>
 <div class="money" id="closeTripMoney" style="grid-template-columns:repeat(3,1fr)"></div>
-<div class="field span2" style="margin-top:12px"><label id="closeReturnLabel">Amount Returned</label><input id="closeReturnAmt" type="number" oninput="updateCloseReturnNote()"></div>
+<div class="field span2" style="margin-top:12px"><label id="closeReturnLabel">Amount Returned</label><input id="closeReturnAmt" type="number" oninput="updateCloseReturnNote()" readonly></div>
 <div class="field span2" style="margin-top:8px"><label id="closeReturnModeLabel">Received Via</label><select id="closeReturnMode"><option>Cash-in-Hand</option><option>Bank Transfer</option><option>PhonePe</option><option>Google Pay</option><option>Paytm</option><option>UPI (Other)</option></select></div>
 <div id="closeReturnNote" class="msg"></div>
 <div class="actions"><button class="btn" onclick="hide('closeTripModal')">Cancel</button><button class="btn primary" onclick="confirmCloseTrip()">✓ Close &amp; Send NOC</button></div>
@@ -386,6 +386,7 @@ if(window.self!==window.top){
 <div class="field"><label>Start Date *</label><input type="date" id="editTripStart"></div>
 <div class="field"><label>Hisaab Due *</label><input type="date" id="editTripDue"></div>
 <div class="field span2 hidden" id="editTripReceivedByWrap"><label>Received By <small style="font-weight:400;color:var(--muted)">(trip close karte waqt cash/transfer kisne liya)</small></label><input type="text" id="editTripReceivedBy" placeholder="e.g. Amit Sharma"></div>
+<div class="field span2 hidden" id="editTripReceivedAmtWrap"><label>Received Amount <small style="font-weight:400;color:var(--muted)">(sirf tabhi badlein jab close karte waqt galat amount record ho gaya ho)</small></label><input type="number" id="editTripReceivedAmt"></div>
 </div><div class="actions"><button class="btn" onclick="hide('editTripModal')">Cancel</button><button class="btn primary" id="editTripSaveBtn" onclick="saveEditTrip()">Save</button></div><div class="msg" id="editTripMsg"></div></div></div>
 
 <script>
@@ -432,7 +433,8 @@ let messageTemplates={
   booking_pending:'📚 *Booking Pending — 1+ day*\n{name} • {location} • {tripId}\nNOC: {noc}\n\nPlease mark booking soon:\n{link}',
   booking_pending_urgent:'🔴 *URGENT — Booking Pending {daysPending}+ days!*\n{name} • {location} • {tripId}\nNOC: {noc}\n\nMarking this as booked is mandatory — please do it now:\n{link}',
   reassigned:'📋 Trip Aapko Assign Ki Gayi Hai\nLocation: {location}\nHisaab Due: {due}\nTrip: {tripId}\nCurrent Balance: {balance}',
-  no_spending:'⚠️ Spending Check\n{name}, it has been {days} days since your {location} trip was issued, and no expense entry has been logged yet.\nAre you facing any issue with the app, or is the spending still pending? Please update soon.\nTrip: {tripId}'
+  no_spending:'⚠️ Spending Check\n{name}, it has been {days} days since your {location} trip was issued, and no expense entry has been logged yet.\nAre you facing any issue with the app, or is the spending still pending? Please update soon.\nTrip: {tripId}',
+  received_amt_corrected:'✏️ Received Amount Correct Kiya Gaya\n{name} • {location} • {tripId}\nPehle: {oldAmount}\nAb: {newAmount}\nCorrect kiya by: {correctedBy}'
 };
 let currentUser=null;
 let usersStarted=false,usersLoaded=false,tripsStarted=false,ledgerStarted=false,ledgerLoaded=false,settingsStarted=false,optionsStarted=false,ledgerHeadsStarted=false,activityStarted=false,templatesStarted=false,expenseCategoriesStarted=false;
@@ -1163,23 +1165,17 @@ function closeTrip(tripId){
   updateCloseReturnNote();
   show('closeTripModal');
 }
+// Praveen's ask, Dec 2026: Received Amount must always equal the full balance exactly - the
+// field is now readonly (set in closeTrip()), so this note is just a confirmation, not a
+// warning about a mismatch that can no longer happen.
 function updateCloseReturnNote(){
-  const val=Number($('closeReturnAmt').value)||0;
   const note=$('closeReturnNote');
   if(closeTripExpected<=0){
     note.style.color='var(--muted)';
     note.textContent='Balance is zero or negative — nothing due back.';
-    return;
-  }
-  if(val===closeTripExpected){
-    note.style.color='var(--g)';
-    note.textContent='✓ Full amount received — advance will be fully cleared.';
-  } else if(val<closeTripExpected){
-    note.style.color='var(--amber)';
-    note.textContent=`⚠️ ${money(closeTripExpected-val)} short — stays outstanding, adjusted on the next trip.`;
   } else {
-    note.style.color='var(--red)';
-    note.textContent=`⚠️ ${money(val-closeTripExpected)} more than expected — please double-check.`;
+    note.style.color='var(--g)';
+    note.textContent='✓ Full balance will be received — advance will be fully cleared.';
   }
 }
 async function confirmCloseTrip(){
@@ -1189,6 +1185,15 @@ async function confirmCloseTrip(){
   const returned=Number($('closeReturnAmt').value)||0;
   const mode=$('closeReturnMode').value;
   const balance=closeTripExpected;
+  // Praveen's ask, Dec 2026 (real incident: a trip closed with only part of its balance
+  // marked Received, the rest silently left "outstanding" and easy to miss) - Received
+  // Amount must match the full balance exactly, never less or more. Math.max(0,...) so a
+  // zero/negative balance (company owes the Doer, nothing due back) requires returned=0.
+  const expectedReturn=Math.max(0,balance);
+  if(returned!==expectedReturn){
+    alert('Received Amount poore balance ('+money(expectedReturn)+') ke barabar hona chahiye - kam ya zyada nahi chalega.');
+    return;
+  }
   const nocNumber='NOC-'+tripId;
   const closerName=(myUserObj()||{}).name||currentUser;
   await db.collection('te_trips').doc(tripId).update({status:'closed',closedAt:new Date().toISOString(),nocNumber,finalBalance:balance,returnedAmount:returned,returnedVia:mode,closedBy:closerName});
@@ -2059,6 +2064,8 @@ function openEditTripModal(tripId){
   $('editTripDue').value=t.dueDate||'';
   $('editTripReceivedByWrap').classList.toggle('hidden',t.status!=='closed');
   $('editTripReceivedBy').value=t.closedBy||'';
+  $('editTripReceivedAmtWrap').classList.toggle('hidden',t.status!=='closed');
+  $('editTripReceivedAmt').value=t.returnedAmount||0;
   $('editTripMsg').textContent='';
   show('editTripModal');
 }
@@ -2084,11 +2091,23 @@ async function saveEditTrip(){
     patch.salesName=newSales?newSales.name:salesId;
     newSalesForNotify=newSales;
   }
-  if(t&&t.status==='closed')patch.closedBy=$('editTripReceivedBy').value.trim();
+  let returnedAmtChanged=false,oldReturnedAmt=0,newReturnedAmt=0,oldClosedBy='';
+  if(t&&t.status==='closed'){
+    oldClosedBy=t.closedBy||'';
+    patch.closedBy=$('editTripReceivedBy').value.trim();
+    newReturnedAmt=Number($('editTripReceivedAmt').value)||0;
+    oldReturnedAmt=t.returnedAmount||0;
+    if(newReturnedAmt!==oldReturnedAmt){
+      if(!confirm('Received Amount '+money(oldReturnedAmt)+' se '+money(newReturnedAmt)+' kar diya jaaye? Sirf tabhi karein jab close karte waqt galat amount record hua ho.'))return;
+      patch.returnedAmount=newReturnedAmt;
+      returnedAmtChanged=true;
+    }
+  }
   const btn=$('editTripSaveBtn');if(btn)btn.disabled=true;
   try{
     await db.collection('te_trips').doc(_editTripId).update(patch);
     if(patch.salesId)logActivity(((myUserObj()||{}).name||currentUser)+' changed trip Doer','from '+(t.salesName||t.salesId)+' to '+patch.salesName+' · '+_editTripId);
+    if(returnedAmtChanged)logActivity(((myUserObj()||{}).name||currentUser)+' corrected Received Amount',money(oldReturnedAmt)+' → '+money(newReturnedAmt)+' · '+_editTripId);
   }catch(e){
     console.error('edit trip failed',e);
     msg.style.color='#b43a35';msg.textContent='Save fail ho gaya, dobara try karein.';
@@ -2100,6 +2119,17 @@ async function saveEditTrip(){
   // to them, instead of silently finding out only when they open the app.
   if(newSalesForNotify && notifySettings.issued && newSalesForNotify.phone){
     sendWA(newSalesForNotify.phone,renderTemplate(messageTemplates.reassigned,{location,due,tripId:_editTripId,balance:money(tripOutstanding(_editTripId))}));
+  }
+  // Received Amount correction (Praveen's ask, Dec 2026) - goes only to the two people who
+  // actually need to know: the Sales Person whose trip this is, and whoever originally
+  // closed the trip (the name BEFORE this save, not any new name typed in the same edit) -
+  // not a broadcast to Admin/Accounts/Directors like a fresh Close Trip would be.
+  if(returnedAmtChanged){
+    const correctionMsg=renderTemplate(messageTemplates.received_amt_corrected,{name:t.salesName,location:t.location,tripId:_editTripId,oldAmount:money(oldReturnedAmt),newAmount:money(newReturnedAmt),correctedBy:(myUserObj()||{}).name||currentUser});
+    const salesUser=users.find(u=>u.id===t.salesId);
+    if(salesUser&&salesUser.phone)sendWA(salesUser.phone,correctionMsg);
+    const closerUser=findUserByName(oldClosedBy);
+    if(closerUser&&closerUser.phone&&closerUser.id!==t.salesId)sendWA(closerUser.phone,correctionMsg);
   }
   if(btn)btn.disabled=false;
   hide('editTripModal');
