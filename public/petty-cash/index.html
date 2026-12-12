@@ -2162,8 +2162,7 @@ function renderDash(){
   const balanceSub=`Admin ${fmtAmt(fundAdded)} + Director ${fmtAmt(directorPaymentTotal)} + Receive-back(Emp) ${fmtAmt(verifyReceiveTotal)} − Issue(Gross) ${fmtAmt(totalOut)}${outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):''}`;
   const tiles=[
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
-    {label:'TOTAL ISSUE (GROSS - ALL TIME)',val:fmtAmt(totalOut)},
-    {label:'TOTAL ISSUE (NET - STILL WITH DOERS)',val:fmtAmt(netIssue)},
+    {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
     {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
