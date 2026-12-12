@@ -204,6 +204,8 @@ tbody tr:hover td{background:#f7faf8}
   </div>
   <div class="cards" id="statTiles"></div>
 
+  <div id="reconPanel"></div>
+
   <div id="pcSpendAuditWrap"></div>
 
   <div id="highAmountAlerts"></div>
@@ -2128,8 +2130,40 @@ function computeBalance(){
   const netIssue=totalOut-verifyReceiveTotal;
   return {totalIn,fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,netIssue,outstandingLoans,outstandingCount,balance};
 }
+// Standalone step-by-step reconciliation panel (Praveen's ask, Dec 2026) - lays out every
+// component computeBalance() uses, in order, so Current Balance can be checked by hand
+// against visible numbers alone, with nothing left implicit (Verify&Receive/Director
+// Payment used to only show up buried inside Current Balance with no tile of their own).
+function renderReconciliation(){
+  const wrap=$('reconPanel');
+  if(!wrap)return;
+  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,outstandingLoans,netIssue,balance}=computeBalance();
+  const liveIssueIds=new Set(liveLedger().filter(x=>x.type==='out').map(x=>x.id));
+  const totalSpent=issueSpends.filter(s=>!s.deletedAt&&liveIssueIds.has(s.issueId)).reduce((s,x)=>s+(x.amount||0),0);
+  const pendingHisaab=computeAllPersonPendingTotals().reduce((s,r)=>s+r.issuedPending,0);
+  const cashIn=fundAdded+verifyReceiveTotal+directorPaymentTotal;
+  const cashOut=totalOut+outstandingLoans;
+  const row=(label,val,opts={})=>`<div style="display:flex;justify-content:space-between;padding:4px 0${opts.border?';border-top:1px solid var(--line);margin-top:4px;padding-top:8px':''}${opts.bold?';font-weight:700':''}"><span>${opts.prefix||''}${esc(label)}</span><span>${fmtAmt(val)}</span></div>`;
+  wrap.innerHTML=`<div class="panel"><div class="ph"><span>🧮 Balance Reconciliation</span></div><div class="pb">
+    ${row('Fund Received (from Admin)',fundAdded)}
+    ${row('Verify & Receive (from Employees)',verifyReceiveTotal,{prefix:'+ '})}
+    ${row('Director Payment Received',directorPaymentTotal,{prefix:'+ '})}
+    ${row('Total Cash In',cashIn,{bold:true,border:true})}
+    <div style="height:12px"></div>
+    ${row('Total Issue (Gross, All-Time)',totalOut)}
+    ${row('Outstanding Loans (old)',outstandingLoans,{prefix:'+ '})}
+    ${row('Total Cash Out',cashOut,{bold:true,border:true})}
+    <div style="height:12px"></div>
+    ${row('Current Balance (Cash In − Cash Out)',balance,{bold:true})}
+    <div class="note" style="margin-top:12px;font-size:12px;color:var(--muted);line-height:1.6">
+      Total Issue (Net, abhi Doers ke paas) = Gross − Verify&amp;Receive = ${esc(fmtAmt(netIssue))}<br>
+      Total Spent = ${esc(fmtAmt(totalSpent))}<br>
+      Pending Hisaab (Employees) = Net Issue − Total Spent = ${esc(fmtAmt(pendingHisaab))}
+    </div>
+  </div></div>`;
+}
 function renderDash(){
-  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,netIssue,balance}=computeBalance();
+  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,outstandingLoans,netIssue,balance}=computeBalance();
   // Total actually spent by recipients against issued cash (from their own "Cash Issued to
   // Me" spend entries) - a different number from Total Issue, which is just what was handed
   // out, not what's been accounted for yet. Also excludes any spend entry whose parent Issue
@@ -2143,21 +2177,25 @@ function renderDash(){
   const directorsPending=PC_DIRECTOR_NAMES.reduce((s,n)=>s+directorBalance(n),0);
   // Loan Given is retired (see addLedgerEntry()/openEntryModal()) - no Loan tile here anymore,
   // even though existing loan entries still count toward balance via computeBalance().
+  const balanceSub=`Admin ${fmtAmt(fundAdded)} + Director ${fmtAmt(directorPaymentTotal)} + Receive-back(Emp) ${fmtAmt(verifyReceiveTotal)} − Issue(Gross) ${fmtAmt(totalOut)}${outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):''}`;
   const tiles=[
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
-    {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
+    {label:'TOTAL ISSUE (GROSS - ALL TIME)',val:fmtAmt(totalOut)},
+    {label:'TOTAL ISSUE (NET - STILL WITH DOERS)',val:fmtAmt(netIssue)},
     {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
     {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
+    {label:'OUTSTANDING LOANS (OLD)',val:fmtAmt(outstandingLoans),warn:outstandingLoans>0},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING HISAAB (GROSS - BEFORE SPEND)',val:fmtAmt(pendingHisaabGross),warn:pendingHisaabGross>0},
     {label:'PENDING ACCEPT',val:fmtAmt(pendingAccept.amount)+' ('+pendingAccept.count+')',warn:pendingAccept.count>0},
-    {label:'CURRENT BALANCE',val:fmtAmt(balance)},
+    {label:'CURRENT BALANCE',val:fmtAmt(balance),sub:balanceSub},
     {label:'PENDING HISAAB (DIRECTORS)',val:fmtAmt(directorsPending),warn:directorsPending>0}
   ];
-  $('statTiles').innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b></div>`).join('');
+  $('statTiles').innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b>${t.sub?`<div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(t.sub)}</div>`:''}</div>`).join('');
   renderSpendAudit();
+  renderReconciliation();
 }
 // Diagnostic breakdown behind the Total Spent tile - shows exactly which live Issues the
 // number is made of, plus any orphaned pc_issue_spends (spend entries whose parent Issue
