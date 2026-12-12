@@ -2110,9 +2110,20 @@ async function saveEditTrip(){
     patch.closedBy=$('editTripReceivedBy').value.trim();
     newReturnedAmt=Number($('editTripReceivedAmt').value)||0;
     oldReturnedAmt=t.returnedAmount||0;
+    // Praveen's ask, Dec 2026: same cap as Close Trip itself - a correction can't claim more
+    // was received than the trip's own current true balance allows, even though this field
+    // (unlike Close Trip's) stays editable rather than readonly, since a correction may
+    // legitimately need to go lower (e.g. fixing a typo) but never higher than reality.
+    const trueBalanceNow=tripIssued(_editTripId)-tripExpense(_editTripId);
+    const maxCorrection=Math.max(0,trueBalanceNow);
+    if(newReturnedAmt>maxCorrection){
+      msg.style.color='#b43a35';msg.textContent='Received Amount trip ke asli balance ('+money(maxCorrection)+') se zyada nahi ho sakta.';
+      return;
+    }
     if(newReturnedAmt!==oldReturnedAmt){
       if(!confirm('Received Amount '+money(oldReturnedAmt)+' se '+money(newReturnedAmt)+' kar diya jaaye? Sirf tabhi karein jab close karte waqt galat amount record hua ho.'))return;
       patch.returnedAmount=newReturnedAmt;
+      patch.finalBalance=trueBalanceNow;
       returnedAmtChanged=true;
     }
   }
