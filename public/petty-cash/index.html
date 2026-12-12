@@ -2143,10 +2143,10 @@ function computeBalance(){
 function renderReconciliation(){
   const wrap=$('reconPanel');
   if(!wrap)return;
-  const {fundAdded,verifyReceiveTotal,directorPaymentTotal,totalOut,outstandingLoans,balance}=computeBalance();
+  const {fundAdded,directorPaymentTotal,netIssue,outstandingLoans,balance}=computeBalance();
   const loansPart=outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):'';
   wrap.innerHTML=`<div class="panel"><div class="ph"><span>🧮 Balance Reconciliation</span></div><div class="pb">
-    <div style="font-size:13px;line-height:1.6">Fund ${esc(fmtAmt(fundAdded))} + Director ${esc(fmtAmt(directorPaymentTotal))} + Receive-back ${esc(fmtAmt(verifyReceiveTotal))} − Issue(Gross) ${esc(fmtAmt(totalOut))}${esc(loansPart)} = <b>Current Balance ${esc(fmtAmt(balance))}</b></div>
+    <div style="font-size:13px;line-height:1.6">Fund ${esc(fmtAmt(fundAdded))} + Director ${esc(fmtAmt(directorPaymentTotal))} − Net Issue ${esc(fmtAmt(netIssue))}${esc(loansPart)} = <b>Current Balance ${esc(fmtAmt(balance))}</b></div>
   </div></div>`;
 }
 let pcDashDetailsOpen=false;
@@ -2166,7 +2166,9 @@ function renderDash(){
   const directorsPending=PC_DIRECTOR_NAMES.reduce((s,n)=>s+directorBalance(n),0);
   // Loan Given is retired (see addLedgerEntry()/openEntryModal()) - no Loan tile here anymore,
   // even though existing loan entries still count toward balance via computeBalance().
-  const balanceSub=`Admin ${fmtAmt(fundAdded)} + Director ${fmtAmt(directorPaymentTotal)} + Receive-back(Emp) ${fmtAmt(verifyReceiveTotal)} − Issue(Gross) ${fmtAmt(totalOut)}${outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):''}`;
+  // Verify&Receive cancels out of Admin+Director+VerifyReceive-Issue(Gross), since
+  // Issue(Gross) = Net Issue + VerifyReceive - leaves this simpler, equivalent form.
+  const balanceSub=`Admin ${fmtAmt(fundAdded)} + Director ${fmtAmt(directorPaymentTotal)} − Net Issue ${fmtAmt(netIssue)}${outstandingLoans?(' − Loans '+fmtAmt(outstandingLoans)):''}`;
   // Praveen's ask, Dec 2026: the main story is just these 4 - Fund In, Spent, Director In,
   // and the Balance they net to. Everything else is real but secondary, so it's tucked
   // behind a "More Details" toggle instead of competing for attention on first glance.
