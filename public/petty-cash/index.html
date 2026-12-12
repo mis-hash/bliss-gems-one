@@ -2172,7 +2172,7 @@ function renderDash(){
   // behind a "More Details" toggle instead of competing for attention on first glance.
   const mainTiles=[
     {label:'FUND RECEIVED (FROM ADMIN)',val:fmtAmt(fundAdded)},
-    {label:'TOTAL SPENT',val:fmtAmt(totalSpent)},
+    {label:'TOTAL SPENT',val:fmtAmt(totalSpent),sub:`Office ${fmtAmt(totalSpent-directorSpendGrandTotal())} + Director ${fmtAmt(directorSpendGrandTotal())}`},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
     {label:'CURRENT BALANCE',val:fmtAmt(balance),sub:balanceSub}
   ];
