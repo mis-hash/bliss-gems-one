@@ -2177,7 +2177,7 @@ function renderDash(){
     {label:'CURRENT BALANCE',val:fmtAmt(balance),sub:balanceSub}
   ];
   const extraTiles=[
-    {label:'TOTAL ISSUE',val:fmtAmt(netIssue)},
+    {label:'NET ISSUE',val:fmtAmt(netIssue),sub:`Gross (All Time): ${fmtAmt(totalOut)}`},
     {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'OUTSTANDING LOANS (OLD)',val:fmtAmt(outstandingLoans),warn:outstandingLoans>0},
