@@ -417,6 +417,12 @@ const SESSION_KEY='pd_logged_user_v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=n=>'₹'+Math.round(n||0).toLocaleString('en-IN');
+// Praveen's ask, Dec 2026: a negative trip balance means the Doer has spent more than they
+// were given - the company owes THEM, not the other way round. A bare negative number under
+// a plain "BALANCE" label was confusing (easy to misread as still-owed-back). Flip the label
+// to PAYABLE and show the owed amount as a positive, clearly-colored figure instead.
+const balanceTileLabel=balance=>balance<0?'PAYABLE (TO EMPLOYEE)':'BALANCE';
+const balanceTileValue=balance=>balance<0?`<span style="color:var(--red)">${money(Math.abs(balance))}</span>`:money(balance);
 const todayISO=()=>new Date().toISOString().slice(0,10);
 function genId(){let d=new Date(),ds=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;return `TRP-${ds}-${String(Date.now()).slice(-4)}`}
 function genLedgerId(){return 'LG-'+Date.now()+'-'+Math.floor(Math.random()*1000)}
@@ -1159,7 +1165,7 @@ function closeTrip(tripId){
   closeTripId=tripId;
   const issued=tripIssued(tripId),expense=tripExpense(tripId),balance=issued-expense;
   closeTripExpected=balance;
-  $('closeTripMoney').innerHTML=`<div class="m"><small>ADVANCE</small><b>${money(issued)}</b></div><div class="m"><small>SPENT</small><b>${money(expense)}</b></div><div class="m"><small>BALANCE</small><b>${money(balance)}</b></div>`;
+  $('closeTripMoney').innerHTML=`<div class="m"><small>ADVANCE</small><b>${money(issued)}</b></div><div class="m"><small>SPENT</small><b>${money(expense)}</b></div><div class="m"><small>${balanceTileLabel(balance)}</small><b>${balanceTileValue(balance)}</b></div>`;
   $('closeReturnAmt').value=Math.max(0,balance);
   $('closeReturnMode').value='Cash-in-Hand';
   updateCloseReturnNote();
@@ -1737,7 +1743,7 @@ function salesTripCardHtml(trip){
     :`<button class="big primary" style="${dueReached?'background:var(--amber)':''}" onclick="submitHisaab('${tid}')"><span>✓</span>Submit Hisaab${dueReached?' ⏰':''}</button>`;
   const dueBanner=dueReached?`<div class="row" style="background:var(--amberbg);border:1px solid var(--amber);border-radius:10px;margin:10px 0 0;color:var(--amber);font-weight:700"><small>⏰ Hisaab ki due date (${esc(trip.dueDate)}) aa gayi hai — Submit Hisaab zaroor karein.</small></div>`:'';
   return `<div class="trip"><h1>My ${esc(trip.location)} Trip</h1><p>${esc(trip.id)} • ${esc(trip.salesName)} • Hisaab Due ${esc(trip.dueDate)}</p>${dueBanner}
-  <div class="tripMoney"><div class="tm"><small>COMPANY ADVANCE</small><b>+ ${money(companyAdvance)}</b></div><div class="tm"><small>PARTY CASH</small><b>+ ${money(partyCash)}</b></div><div class="tm"><small>TRANSFER RECEIVED</small><b>+ ${money(transferReceived)}</b></div><div class="tm"><small>TRANSFER SENT</small><b>- ${money(transferSent)}</b></div><div class="tm"><small>MY EXPENSE</small><b>- ${money(expense)}</b></div><div class="tm"><small>BALANCE</small><b>${money(balance)}</b></div></div></div>
+  <div class="tripMoney"><div class="tm"><small>COMPANY ADVANCE</small><b>+ ${money(companyAdvance)}</b></div><div class="tm"><small>PARTY CASH</small><b>+ ${money(partyCash)}</b></div><div class="tm"><small>TRANSFER RECEIVED</small><b>+ ${money(transferReceived)}</b></div><div class="tm"><small>TRANSFER SENT</small><b>- ${money(transferSent)}</b></div><div class="tm"><small>MY EXPENSE</small><b>- ${money(expense)}</b></div><div class="tm"><small>${balanceTileLabel(balance)}</small><b>${balanceTileValue(balance)}</b></div></div></div>
   <div class="salesActions"><button class="big" onclick="openExpenseModal('${tid}')"><span>＋</span>Add Expense</button><button class="big" onclick="viewMyTripLedger('${tid}')"><span>📋</span>My Expenses</button><button class="big" onclick="openTransferModal('${tid}')"><span>🔄</span>Transfer to Sales</button><button class="big" onclick="openPartyCashModal('${tid}')"><span>＋</span>Add Fund From Party Cash</button>${submitBtn}</div>
   <div class="panel"><div class="ph">Recent Activity</div><div class="pb">${rows}</div></div>`;
 }
@@ -2021,7 +2027,7 @@ function openTripDetail(tripId){
   const settledNote=t.status==='closed'?`<div style="background:var(--mint);border:1.5px solid var(--g);border-radius:10px;padding:12px 14px;margin-top:10px;font-size:14px;font-weight:700;color:var(--g)">✓ Received ${money(t.returnedAmount||0)} <span style="background:#fff;border:1.5px solid var(--g);border-radius:99px;padding:3px 11px;font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap">${esc(t.returnedVia||'')}</span>${t.closedBy?`<br><span style="font-size:12px;font-weight:600">by ${esc(t.closedBy)}</span>`:''}</div>`:'';
   $('tripDetailBody').innerHTML=`<h3>${esc(t.id)} • ${esc(t.location)}</h3>
   <p style="font-size:13px;color:var(--muted);margin:-8px 0 12px">${esc(t.salesName)} • ${esc(t.purpose||'')} • Due ${esc(t.dueDate)} ${t.nocNumber?`• NOC ${esc(t.nocNumber)}`:''} ${canEditTripDates()?`<button class="btn" style="padding:2px 8px;font-size:11px;margin-left:6px" onclick="openEditTripModal('${esc(t.id)}')">✎ Edit Trip</button>`:''}</p>
-  <div class="money" style="grid-template-columns:repeat(3,1fr)"><div class="m"><small>COMPANY ADVANCE</small><b>+ ${money(companyAdvance)}</b></div><div class="m"><small>PARTY CASH</small><b>+ ${money(partyCash)}</b></div><div class="m"><small>TRANSFER RECEIVED</small><b>+ ${money(transferReceived)}</b></div><div class="m"><small>TRANSFER SENT</small><b>- ${money(transferSent)}</b></div><div class="m"><small>SPENT</small><b>- ${money(expense)}</b></div><div class="m"><small>BALANCE</small><b>${money(balance)}</b></div></div>
+  <div class="money" style="grid-template-columns:repeat(3,1fr)"><div class="m"><small>COMPANY ADVANCE</small><b>+ ${money(companyAdvance)}</b></div><div class="m"><small>PARTY CASH</small><b>+ ${money(partyCash)}</b></div><div class="m"><small>TRANSFER RECEIVED</small><b>+ ${money(transferReceived)}</b></div><div class="m"><small>TRANSFER SENT</small><b>- ${money(transferSent)}</b></div><div class="m"><small>SPENT</small><b>- ${money(expense)}</b></div><div class="m"><small>${balanceTileLabel(balance)}</small><b>${balanceTileValue(balance)}</b></div></div>
   ${settledNote}
   <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);margin:14px 0 6px">Activity</div>${rows}`;
   show('tripDetailModal');
