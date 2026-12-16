@@ -187,6 +187,23 @@ One more exists in `public/` but isn't part of the ten above:
     GitHub secret status unconfirmed; `orders_live` is a brand-new Firestore collection,
     so if the client-side read 403s, add a security rule for it (see the brand-new
     collection note under Shared architecture).
+  - **Do not confuse this with the Claude.ai artifacts of similar name (confirmed Dec
+    2026, cost real back-and-forth)** — there are three separate things:
+    (A) this repo's own `public/orders-live/index.html` page, described above;
+    (B) a Claude.ai artifact literally named **"Orders Live – Directors"** (slug
+    `1c4d6a37-44b9-427b-8dde-e4bdb373c8b1`) — a separate, non-repo Claude.ai Dashboard
+    page built on a different occasion, refreshed by a Claude.ai scheduled trigger that
+    ran an hourly MIDAP pipeline (`trig_01MqJc4osMc6prVxQ1VU2QJD`, Opus model). **Confirmed
+    the user does not actually use this one** — its scheduled trigger was **disabled**
+    Dec 2026 (not deleted, reversible) to stop wasting Claude.ai weekly usage limit;
+    (C) the Claude.ai artifact the user **actually uses day to day**, named
+    **"Orders at a Glance – Directors"** (slug `7NW12sap3chz5vDWtsr9g6`) — a proper
+    Claude Dashboard-type artifact (datasets live-queried per-reader against MIDAP, no
+    GitHub/Firestore involved at all). It already has a **built-in manual refresh**
+    (the circular 🔄 icon next to "Updated X mins ago" in its header) — do not build a
+    custom refresh button for it; that need is already met by the Dashboard type itself.
+    If the user says "Orders Live" or "DB button"/"refresh button" again, confirm which
+    of B/C they mean before touching either — B should probably stay disabled/unused.
 
 ## Shared architecture
 
