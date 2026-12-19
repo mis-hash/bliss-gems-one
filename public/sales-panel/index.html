@@ -347,6 +347,11 @@ function daysBetween(a,b){ return Math.round((new Date(b)-new Date(a))/86400000)
 
 let users=[],customers=[],orders=[],calls=[];
 let usersStarted=false,customersStarted=false,ordersStarted=false,callsStarted=false;
+// Quota-reduction (Dec 2026): sp_calls has no sum/total usage anywhere (verified) - a pure
+// browsable call log - so it's safe to query only the most recent N instead of the whole
+// collection. spCallsLimit grows via "Load More" (re-running the same query with a bigger
+// limit), rather than loading everything up front.
+let spCallsLimit=25,spCallsUnsub=null;
 let ordersFilter='all';
 let currentUser=null;
 
@@ -422,9 +427,11 @@ function startOrdersSync(){
 }
 function liveOrders(){return orders.filter(x=>!x.deletedAt)}
 function startCallsSync(){
-  if(callsStarted||!db)return;callsStarted=true;
-  db.collection('sp_calls').onSnapshot(snap=>{calls=[];snap.forEach(d=>calls.push({id:d.id,...d.data()}));renderAll();},err=>console.error('calls sync error',err));
+  if(!db)return;callsStarted=true;
+  if(spCallsUnsub)spCallsUnsub();
+  spCallsUnsub=db.collection('sp_calls').orderBy('at','desc').limit(spCallsLimit).onSnapshot(snap=>{calls=[];snap.forEach(d=>calls.push({id:d.id,...d.data()}));renderAll();},err=>console.error('calls sync error',err));
 }
+function loadMoreCalls(){ spCallsLimit+=25; startCallsSync(); }
 
 /* ===== Nav / gate ===== */
 function go(id,btn){
@@ -782,6 +789,11 @@ function renderCallsList(){
     ${(isDone&&open)?callAnalysisCardHtml(c):''}
   </div>`;
   }).join(''):`<div class="emptystate">📞<p>Abhi koi call recording upload nahi hui.</p></div>`;
+  // calls.length reaching the query's own limit is the signal there may be more - exact
+  // equality (not >=) since the query itself is capped at spCallsLimit, it can never exceed it.
+  if(wrap.innerHTML&&calls.length===spCallsLimit){
+    wrap.innerHTML+=`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadMoreCalls()">⬇ Load More</button></div>`;
+  }
 }
 
 /* ===== Reports ===== */
