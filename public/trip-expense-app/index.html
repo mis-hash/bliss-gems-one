@@ -1400,6 +1400,8 @@ function buildTripDetailPdfHtml(tripId){
       <div class="row2"><span class="lbl">Sales Person</span><span class="val">${esc(trip.salesName)}</span></div>
       <div class="row2"><span class="lbl">Location</span><span class="val">${esc(trip.location)}</span></div>
       <div class="row2"><span class="lbl">Purpose</span><span class="val">${esc(trip.purpose||'-')}</span></div>
+      <div class="row2"><span class="lbl">Start Date</span><span class="val">${trip.startDate?fmtDateShort(trip.startDate):'-'}</span></div>
+      <div class="row2"><span class="lbl">End Date</span><span class="val">${trip.dueDate?fmtDateShort(trip.dueDate):'-'}</span></div>
       <div class="row2"><span class="lbl">Status</span><span class="val">${esc(trip.status||'-')}</span></div>
     </div>
     <div class="tripPdfSectionTitle">Ledger Entries (${rows.length})</div>
