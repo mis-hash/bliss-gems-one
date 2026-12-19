@@ -1597,7 +1597,12 @@ async function loadLiveAppsRegistry(){
     wrap.innerHTML='';
     liveAppsList.forEach(a=>{
       const disabled=a.enabled===false;
-      if(disabled&&!superAdminUnlocked)return;
+      // Praveen's ask (Dec 2026): a disabled app should be fully invisible everywhere,
+      // including the Admin/Super Admin grid view - previously it still showed here (with
+      // a "Disabled" badge + Enable button) even though the sidebar already hid it, which
+      // was an inconsistent, confusing half-hidden state. Re-enabling now only happens by
+      // flipping enabled back to true in apps.json (ask Claude, same as disabling it).
+      if(disabled)return;
       const card=document.createElement('div');
       card.className='appCard';
       card.innerHTML='<div class="appHead"><div class="appIcon">🌐</div><div><h4></h4><small>/'+a.slug+'/</small></div></div>'+
