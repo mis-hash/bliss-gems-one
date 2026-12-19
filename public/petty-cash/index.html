@@ -188,7 +188,11 @@ tbody tr:hover td{background:#f7faf8}
     <p>Quick overview + fund actions — Admin/Director ke liye.</p>
   </div>
   <div class="cards" id="adminStatTiles"></div>
-  <div class="panel">
+  <button class="btn small secondary" id="adminStatTilesToggleBtn" onclick="togglePcAdminDetails()" style="margin-top:8px">🔍 More Details Dekhein</button>
+  <div id="adminStatTilesExtraWrap" style="display:none;margin-top:8px">
+    <div class="cards" id="adminStatTilesExtra"></div>
+  </div>
+  <div class="panel" style="margin-top:12px">
     <div class="ph"><span>Quick Actions</span></div>
     <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn primary" onclick="openEntryModal('in')">➕ Add Fund</button>
@@ -2738,6 +2742,8 @@ function goPage(id){
   document.querySelectorAll('.pcPage').forEach(p=>p.classList.toggle('on',p.id==='page-'+id));
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===id));
 }
+let pcAdminDetailsOpen=false;
+function togglePcAdminDetails(){pcAdminDetailsOpen=!pcAdminDetailsOpen;renderAdminPanel();}
 function renderAdminPanel(){
   const wrap=$('adminStatTiles');
   if(!wrap)return;
@@ -2750,21 +2756,32 @@ function renderAdminPanel(){
   const rejectedEmployee=rejectedByEmployeeSummary();
   const directorsPendingAdmin=PC_DIRECTOR_NAMES.reduce((s,n)=>s+directorBalance(n),0);
   // Loan Given is retired - no Outstanding Loans tile here anymore (matches the Ledger page).
-  const tiles=[
+  // Praveen's ask (Dec 2026): only 4 tiles visible at a glance (the ones that most need
+  // Admin attention - money in/out totals + the two "needs action now" pending-accept
+  // tiles), rest behind "More Details" - same collapse pattern as the main Ledger dashboard
+  // (pcDashDetailsOpen/togglePcDashDetails above), kept as its own separate toggle/state
+  // since this is a different page.
+  const mainTiles=[
     {label:'TOTAL FUND ADDED',val:fmtAmt(fundAdded)},
+    {label:'TOTAL ISSUED (OUT)',val:fmtAmt(netIssue)},
+    {label:'PENDING ACCEPT (ACCOUNTS)',val:fmtAmt(pendingAcceptAccounts.amount)+' ('+pendingAcceptAccounts.count+')',warn:pendingAcceptAccounts.count>0},
+    {label:'PENDING ACCEPT (EMPLOYEE)',val:fmtAmt(pendingAcceptEmployee.amount)+' ('+pendingAcceptEmployee.count+')',warn:pendingAcceptEmployee.count>0}
+  ];
+  const extraTiles=[
     {label:'VERIFY & RECEIVE',val:fmtAmt(verifyReceiveTotal)},
     {label:'DIRECTOR PAYMENT RECEIVED',val:fmtAmt(directorPaymentTotal)},
-    {label:'TOTAL ISSUED (OUT)',val:fmtAmt(netIssue)},
     {label:'DIRECTOR SPEND (TOTAL)',val:fmtAmt(directorSpendGrandTotal())},
     {label:'PENDING HISAAB (EMPLOYEES)',val:fmtAmt(pendingHisaab),warn:pendingHisaab>0},
     {label:'PENDING HISAAB (GROSS - BEFORE SPEND)',val:fmtAmt(pendingHisaabGross),warn:pendingHisaabGross>0},
-    {label:'PENDING ACCEPT (ACCOUNTS)',val:fmtAmt(pendingAcceptAccounts.amount)+' ('+pendingAcceptAccounts.count+')',warn:pendingAcceptAccounts.count>0},
-    {label:'PENDING ACCEPT (EMPLOYEE)',val:fmtAmt(pendingAcceptEmployee.amount)+' ('+pendingAcceptEmployee.count+')',warn:pendingAcceptEmployee.count>0},
     {label:'REJECTED (ACCOUNTS)',val:fmtAmt(rejectedAccounts.amount)+' ('+rejectedAccounts.count+')'},
     {label:'REJECTED (EMPLOYEE)',val:fmtAmt(rejectedEmployee.amount)+' ('+rejectedEmployee.count+')'},
     {label:'PENDING HISAAB (DIRECTORS)',val:fmtAmt(directorsPendingAdmin),warn:directorsPendingAdmin>0}
   ];
-  wrap.innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b></div>`).join('');
+  const tileHtml=t=>`<div class="card${t.warn?' warn':''}"><small>${esc(t.label)}</small><b>${t.val}</b></div>`;
+  wrap.innerHTML=mainTiles.map(tileHtml).join('');
+  if($('adminStatTilesExtra'))$('adminStatTilesExtra').innerHTML=extraTiles.map(tileHtml).join('');
+  if($('adminStatTilesExtraWrap'))$('adminStatTilesExtraWrap').style.display=pcAdminDetailsOpen?'block':'none';
+  if($('adminStatTilesToggleBtn'))$('adminStatTilesToggleBtn').textContent=pcAdminDetailsOpen?'🔼 Kam Dikhayein':'🔍 More Details Dekhein';
 }
 /* ===== Directors' Personal Spend =====
    3 fixed Directors - Employees tag a spend to one of them (via the new dropdown on their own
