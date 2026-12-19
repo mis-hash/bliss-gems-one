@@ -207,9 +207,9 @@ if(window.self!==window.top){
 </div></section>
 
 <section id="accounts" class="page">
-<div class="hero"><div><h1>Bookkeeping Register</h1><p>Every closed trip, with NOC and entry status</p></div><div style="text-align:right"><small>ALL-TIME EXPENSE</small><strong id="accTotal">₹0</strong><div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button class="btn" style="background:#ffffff28;color:#fff" onclick="openReport()">📄 Export Report</button><button class="btn" style="background:#ffffff28;color:#fff" onclick="exportTripWiseCSV()">⬇ Trip-wise Sheet</button></div></div></div>
+<div class="hero"><div><h1>Bookkeeping Register</h1><p>Every closed trip, with NOC and entry status</p></div><div style="text-align:right"><small>ALL-TIME EXPENSE</small><strong id="accTotal">₹0</strong><div style="margin-top:8px"><button class="btn" style="background:#ffffff28;color:#fff" onclick="openReport()">📄 Export Report</button></div></div></div>
 <div class="cards"><div class="card"><small>TRIPS TO BOOK</small><b id="accToBook">0</b></div><div class="card"><small>TOTAL ISSUED</small><b id="accIssued">₹0</b></div><div class="card"><small>TOTAL EXPENSE</small><b id="accExpense">₹0</b></div><div class="card"><small>NO BILL EXPENSES</small><b id="accNoBill">0</b></div></div>
-<div class="panel"><div class="ph"><span>Sales Person Expense Summary</span><span style="display:flex;gap:6px"><button class="btn" onclick="openLedgerHeads()">🧮 Ledger Heads</button><button class="btn" onclick="exportTally()">⬇️ Tally</button><button class="btn" onclick="exportBusy()">⬇️ Busy</button></span></div><div class="pb" id="accList"></div></div>
+<div class="panel"><div class="ph"><span>Sales Person Expense Summary</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="openLedgerHeads()">🧮 Ledger Heads</button><button class="btn" onclick="exportTally()">⬇️ Tally</button><button class="btn" onclick="exportBusy()">⬇️ Busy</button><button class="btn" onclick="exportTripWiseCSV()">⬇️ Trip-wise CSV</button></span></div><div class="pb" id="accList"></div></div>
 </section>
 
 <section id="explorer" class="page">
