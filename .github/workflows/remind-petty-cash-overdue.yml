@@ -13,6 +13,13 @@ name: Remind Petty Cash overdue hisaab (WhatsApp)
 # time. With the business-hours gate, most of those once-a-day firings landed outside the
 # window and silently did nothing, so reminders mostly never went out. The gate was removed -
 # see remind-overdue.js - so whenever GitHub actually runs this, it sends.
+#
+# Dec 2026, quota incident follow-up: real run logs show this actually fires roughly every
+# 4-6 hours already (GitHub's own throttling, not the cron below), so this cron is kept at
+# hourly only because asking for more than that risks GitHub throttling it to something even
+# less predictable - it is NOT actually running 24x/day, so this script is not a meaningful
+# contributor to the app's "Quota exceeded" (Firestore daily free-quota) errors. Left as-is;
+# see CLAUDE.md for the real quota investigation.
 on:
   schedule:
     - cron: '30 * * * *'

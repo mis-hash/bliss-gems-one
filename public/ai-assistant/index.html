@@ -10,9 +10,10 @@
     if(document.getElementById('aiCrashBanner'))return;
     var b=document.createElement('div');
     b.id='aiCrashBanner';
-    b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#b42318;color:#fff;padding:10px 14px;font:600 13px Arial,sans-serif;text-align:center;box-shadow:0 2px 10px #0004';
-    b.innerHTML='⚠ App me error aa gaya hai. Page reload karein.'
-      +' <button type="button" style="margin-left:10px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#b42318;font-weight:700;cursor:pointer" onclick="location.reload()">Reload</button>'
+    var isQuota=/quota/i.test(String(msg||''));
+    b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483647;background:'+(isQuota?'#9a5b00':'#b42318')+';color:#fff;padding:10px 14px;font:600 13px Arial,sans-serif;text-align:center;box-shadow:0 2px 10px #0004';
+    b.innerHTML=(isQuota?'⏳ Firebase ka aaj ka FREE data limit khatam ho gaya hai - roz ~12:30-1:30 PM (IST) ke aas-paas apne aap reset ho jaata hai.':'⚠ App me error aa gaya hai. Page reload karein.')
+      +' <button type="button" style="margin-left:10px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:'+(isQuota?'#9a5b00':'#b42318')+';font-weight:700;cursor:pointer" onclick="location.reload()">Reload</button>'
       +'<div style="font-weight:400;font-size:11px;opacity:.85;margin-top:3px">'+String(msg||'').slice(0,200).replace(/[<>]/g,'')+'</div>';
     function attach(){document.body&&document.body.prepend(b)}
     if(document.body)attach();else document.addEventListener('DOMContentLoaded',attach);
