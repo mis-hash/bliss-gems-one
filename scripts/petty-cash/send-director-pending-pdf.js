@@ -173,7 +173,16 @@ async function renderPdf(browser, html) {
   }
 }
 
+// Praveen's ask, Dec 2026: this weekly job should only start firing from 28 Dec 2026
+// (the Monday after that) - skip any Monday run before then, even though the cron itself
+// fires every Monday unconditionally (cron has no "start date" concept).
+const EFFECTIVE_FROM_DATE = '2026-12-28';
 async function main() {
+  const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (todayIST < EFFECTIVE_FROM_DATE) {
+    console.log('Skipping - this job only starts from ' + EFFECTIVE_FROM_DATE + ' (today IST: ' + todayIST + ').');
+    return;
+  }
   const {Firestore} = require('@google-cloud/firestore');
   const db = new Firestore({projectId: process.env.FIREBASE_PROJECT_ID});
 
