@@ -2182,13 +2182,30 @@ function renderExplorerPage(){
   const showAction=canDelete&&showDeleted;
   const wrap=$('explorerList');
   if(!list.length){wrap.innerHTML=`<small>${showDeleted?'Koi deleted trip nahi hai.':'Koi trip nahi mili.'}</small>`;return}
-  wrap.innerHTML=`<div style="overflow-x:auto"><table class="dtb"><thead><tr><th>Trip</th><th>Sales Person</th><th>Location</th><th>Purpose</th><th>Advance</th><th>Spent</th><th>Received</th><th>Balance</th><th>Status</th>${showAction?'<th>Action</th>':''}</tr></thead><tbody>`+
+  wrap.innerHTML=`<div style="overflow-x:auto"><table class="dtb"><thead><tr><th>Trip</th><th>Sales Person</th><th>Location</th><th>Purpose</th><th>Advance</th><th>Spent</th><th>Received</th><th>Balance</th><th>Status</th><th>Export</th>${showAction?'<th>Action</th>':''}</tr></thead><tbody>`+
   list.map(t=>{
     const issued=tripIssued(t.id),expense=tripExpense(t.id),balance=tripOutstanding(t.id);
     const statusLabel=t.status==='closed'?'Closed':(t.status==='hisaab_submitted'?'To Verify':(isOverdue(t)?'Overdue':'Active'));
     const action=`<button class="btn" onclick="event.stopPropagation();restoreTrip('${esc(t.id)}')">↩ Restore</button>`;
-    return `<tr onclick="openTripDetail('${esc(t.id)}')"><td>${esc(t.id)}</td><td><b style="font-size:13.5px">${esc(t.salesName)}</b></td><td>${esc(t.location)}</td><td>${esc(t.purpose||'-')}</td><td>${money(issued)}</td><td>${money(expense)}</td><td>${t.status==='closed'?money(t.returnedAmount||0):'-'}</td><td>${money(balance)}</td><td>${esc(statusLabel)}</td>${showAction?`<td>${action}</td>`:''}</tr>`;
+    const exportBtn=`<button class="btn" onclick="event.stopPropagation();exportSingleTripDetailCSV('${esc(t.id)}')">⬇ CSV</button>`;
+    return `<tr onclick="openTripDetail('${esc(t.id)}')"><td>${esc(t.id)}</td><td><b style="font-size:13.5px">${esc(t.salesName)}</b></td><td>${esc(t.location)}</td><td>${esc(t.purpose||'-')}</td><td>${money(issued)}</td><td>${money(expense)}</td><td>${t.status==='closed'?money(t.returnedAmount||0):'-'}</td><td>${money(balance)}</td><td>${esc(statusLabel)}</td><td>${exportBtn}</td>${showAction?`<td>${action}</td>`:''}</tr>`;
   }).join('')+`</tbody></table></div>`;
+}
+// "Detailed Trips" (Explorer) table row-level export - one row per ledger entry of THIS
+// one trip only (advance/additional advance/transfers/party cash/expense all included,
+// not just expense type, since this is the full trip detail a Doer/Director asked for per
+// row, unlike the all-trips Detailed Expenses CSV which is expense-only).
+function exportSingleTripDetailCSV(tripId){
+  const t=trips.find(x=>x.id===tripId)||deletedTrips.find(x=>x.id===tripId);
+  const rows=tripLedger(tripId).slice().sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+  if(!rows.length){alert('Is trip ka koi ledger entry nahi hai.');return}
+  const csvEsc=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const out=[['Date','Type/Category','Amount','Paid To','Remark','Proof Attached','Added By']];
+  rows.forEach(l=>{
+    out.push([String(l.at||'').slice(0,10),ledgerEntryLabel(l),Number(l.amount||0).toFixed(2),l.paidTo||'',l.remark||'',l.proofDataUri?'Yes':'No',l.byName||'']);
+  });
+  const safeName=t?String(t.salesName||'').replace(/\W+/g,'-'):'';
+  downloadFile('BlissGems_TripExpense_'+tripId+(safeName?'_'+safeName:'')+'.csv',out.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
 }
 async function deleteTrip(tripId,skipConfirm){
   if(!canDeleteTrips()){alert('Sirf Admin/Director trip delete kar sakte hain.');return}
