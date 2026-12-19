@@ -1370,6 +1370,95 @@ async function sendTripSummaryToDirectors(tripId,extra){
   // bubble, per explicit user request.
   recipients.forEach(u=>{ sendWA(u.phone,msg,{allowDirectorPdfOnly:true}); sendTripFileWA(u.phone,blob,fileName); });
 }
+// "Detailed Trips" (Explorer) row-level export, as a PDF instead of the CSV it replaces
+// (same content: every ledger entry of this one trip) - reuses the same tripPdf* look
+// and the same html2canvas+jsPDF pipeline as the Trip Summary PDF above, but this one is
+// downloaded straight to the browser (manual export), not auto-sent on WhatsApp.
+function buildTripDetailPdfHtml(tripId){
+  const trip=trips.find(t=>t.id===tripId)||deletedTrips.find(t=>t.id===tripId);
+  if(!trip)return '';
+  const rows=tripLedger(tripId).slice().sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+  const total=rows.reduce((s,l)=>s+Number(l.amount||0),0);
+  const rowsHtml=rows.map(l=>`<tr>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap">${esc(String(l.at||'').slice(0,10))}</td>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line)">${esc(ledgerEntryLabel(l))}</td>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap">${money(l.amount)}</td>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line)">${esc(l.paidTo||'-')}</td>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line)">${esc(l.remark||'-')}</td>
+    <td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:center">${l.proofDataUri?'Yes':'No'}</td>
+  </tr>`).join('');
+  return `<div class="tripPdfWrap">
+    <div class="tripPdfHero">
+      <div class="tripPdfHeroBadge">B</div>
+      <div>
+        <div class="eyebrow">Bliss Gems &amp; Minerals</div>
+        <h1>${esc(trip.location||'Trip')}</h1>
+        <p>${esc(tripId)} · Generated ${fmtDateShort(new Date().toISOString())}</p>
+      </div>
+    </div>
+    <div class="tripPdfTop">
+      <div class="row2"><span class="lbl">Sales Person</span><span class="val">${esc(trip.salesName)}</span></div>
+      <div class="row2"><span class="lbl">Location</span><span class="val">${esc(trip.location)}</span></div>
+      <div class="row2"><span class="lbl">Purpose</span><span class="val">${esc(trip.purpose||'-')}</span></div>
+      <div class="row2"><span class="lbl">Status</span><span class="val">${esc(trip.status||'-')}</span></div>
+    </div>
+    <div class="tripPdfSectionTitle">Ledger Entries (${rows.length})</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="background:#F8FAF9">
+        <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--line)">Date</th>
+        <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--line)">Type/Category</th>
+        <th style="padding:6px 8px;text-align:right;border-bottom:1.5px solid var(--line)">Amount</th>
+        <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--line)">Paid To</th>
+        <th style="padding:6px 8px;text-align:left;border-bottom:1.5px solid var(--line)">Remark</th>
+        <th style="padding:6px 8px;text-align:center;border-bottom:1.5px solid var(--line)">Proof</th>
+      </tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div class="tripPdfMoneyCard" style="margin-top:10px"><div class="tripPdfMrow"><span class="lbl">Total (all entries)</span><span class="val">${money(total)}</span></div></div>
+    <div class="tripPdfFooter">Bliss Gems &amp; Minerals — Trip Expense App</div>
+  </div>`;
+}
+async function generateTripDetailPdfBlob(tripId){
+  if(typeof html2canvas==='undefined'||!(window.jspdf&&window.jspdf.jsPDF)){console.warn('PDF libraries not loaded');return null;}
+  const html=buildTripDetailPdfHtml(tripId);
+  if(!html)return null;
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:absolute;left:-1500px;top:0;width:620px;background:#fff;z-index:-1;padding:16px;box-sizing:border-box';
+  wrap.innerHTML=html;
+  document.body.appendChild(wrap);
+  try{
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    if(wrap.getBoundingClientRect().height<10){
+      console.error('Trip Detail PDF export has no height - aborting instead of a blank PDF');
+      return null;
+    }
+    const canvas=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',windowWidth:620,scrollX:0,scrollY:0});
+    if(!tripPdfCanvasHasContent(canvas)){
+      console.error('Trip Detail PDF canvas has no visible content - aborting instead of a blank PDF');
+      return null;
+    }
+    const imgData=canvas.toDataURL('image/jpeg',0.92);
+    const {jsPDF}=window.jspdf;
+    const margin=10;
+    const imgW=200;
+    const imgH=canvas.height*(imgW/canvas.width);
+    const pdf=new jsPDF({unit:'mm',format:[imgW+margin*2,imgH+margin*2]});
+    pdf.addImage(imgData,'JPEG',margin,margin,imgW,imgH);
+    return pdf.output('blob');
+  }catch(e){console.error('Trip Detail PDF generation failed:',e);return null;}
+  finally{wrap.remove();}
+}
+async function downloadSingleTripDetailPdf(tripId){
+  const t=trips.find(x=>x.id===tripId)||deletedTrips.find(x=>x.id===tripId);
+  const blob=await generateTripDetailPdfBlob(tripId);
+  if(!blob){alert('PDF nahi ban paya - is trip ka koi ledger entry nahi hai ya content khaali hai.');return}
+  const safeName=t?String(t.salesName||'').replace(/\W+/g,'-'):'';
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='BlissGems_TripExpense_'+tripId+(safeName?'_'+safeName:'')+'.pdf';
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(url)},200);
+}
 async function markBooked(tripId){
   const bookedByName=(myUserObj()||{}).name||currentUser;
   await db.collection('te_trips').doc(tripId).update({bookedByAccounts:true,bookedBy:bookedByName,bookedAt:new Date().toISOString()});
@@ -2187,25 +2276,9 @@ function renderExplorerPage(){
     const issued=tripIssued(t.id),expense=tripExpense(t.id),balance=tripOutstanding(t.id);
     const statusLabel=t.status==='closed'?'Closed':(t.status==='hisaab_submitted'?'To Verify':(isOverdue(t)?'Overdue':'Active'));
     const action=`<button class="btn" onclick="event.stopPropagation();restoreTrip('${esc(t.id)}')">↩ Restore</button>`;
-    const exportBtn=`<button class="btn" onclick="event.stopPropagation();exportSingleTripDetailCSV('${esc(t.id)}')">⬇ CSV</button>`;
+    const exportBtn=`<button class="btn" onclick="event.stopPropagation();downloadSingleTripDetailPdf('${esc(t.id)}')">⬇ PDF</button>`;
     return `<tr onclick="openTripDetail('${esc(t.id)}')"><td>${esc(t.id)}</td><td><b style="font-size:13.5px">${esc(t.salesName)}</b></td><td>${esc(t.location)}</td><td>${esc(t.purpose||'-')}</td><td>${money(issued)}</td><td>${money(expense)}</td><td>${t.status==='closed'?money(t.returnedAmount||0):'-'}</td><td>${money(balance)}</td><td>${esc(statusLabel)}</td><td>${exportBtn}</td>${showAction?`<td>${action}</td>`:''}</tr>`;
   }).join('')+`</tbody></table></div>`;
-}
-// "Detailed Trips" (Explorer) table row-level export - one row per ledger entry of THIS
-// one trip only (advance/additional advance/transfers/party cash/expense all included,
-// not just expense type, since this is the full trip detail a Doer/Director asked for per
-// row, unlike the all-trips Detailed Expenses CSV which is expense-only).
-function exportSingleTripDetailCSV(tripId){
-  const t=trips.find(x=>x.id===tripId)||deletedTrips.find(x=>x.id===tripId);
-  const rows=tripLedger(tripId).slice().sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
-  if(!rows.length){alert('Is trip ka koi ledger entry nahi hai.');return}
-  const csvEsc=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const out=[['Date','Type/Category','Amount','Paid To','Remark','Proof Attached','Added By']];
-  rows.forEach(l=>{
-    out.push([String(l.at||'').slice(0,10),ledgerEntryLabel(l),Number(l.amount||0).toFixed(2),l.paidTo||'',l.remark||'',l.proofDataUri?'Yes':'No',l.byName||'']);
-  });
-  const safeName=t?String(t.salesName||'').replace(/\W+/g,'-'):'';
-  downloadFile('BlissGems_TripExpense_'+tripId+(safeName?'_'+safeName:'')+'.csv',out.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
 }
 async function deleteTrip(tripId,skipConfirm){
   if(!canDeleteTrips()){alert('Sirf Admin/Director trip delete kar sakte hain.');return}
