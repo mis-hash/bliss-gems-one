@@ -209,7 +209,7 @@ if(window.self!==window.top){
 <section id="accounts" class="page">
 <div class="hero"><div><h1>Bookkeeping Register</h1><p>Every closed trip, with NOC and entry status</p></div><div style="text-align:right"><small>ALL-TIME EXPENSE</small><strong id="accTotal">₹0</strong><div style="margin-top:8px"><button class="btn" style="background:#ffffff28;color:#fff" onclick="openReport()">📄 Export Report</button></div></div></div>
 <div class="cards"><div class="card"><small>TRIPS TO BOOK</small><b id="accToBook">0</b></div><div class="card"><small>TOTAL ISSUED</small><b id="accIssued">₹0</b></div><div class="card"><small>TOTAL EXPENSE</small><b id="accExpense">₹0</b></div><div class="card"><small>NO BILL EXPENSES</small><b id="accNoBill">0</b></div></div>
-<div class="panel"><div class="ph"><span>Sales Person Expense Summary</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="openLedgerHeads()">🧮 Ledger Heads</button><button class="btn" onclick="exportTally()">⬇️ Tally</button><button class="btn" onclick="exportBusy()">⬇️ Busy</button><button class="btn" onclick="exportTripWiseCSV()">⬇️ Trip-wise CSV</button></span></div><div class="pb" id="accList"></div></div>
+<div class="panel"><div class="ph"><span>Sales Person Expense Summary</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="openLedgerHeads()">🧮 Ledger Heads</button><button class="btn" onclick="exportTally()">⬇️ Tally</button><button class="btn" onclick="exportBusy()">⬇️ Busy</button><button class="btn" onclick="exportTripWiseCSV()">⬇️ Trip-wise CSV</button><button class="btn" onclick="exportTripExpenseDetailCSV()">⬇️ Detailed Expenses CSV</button></span></div><div class="pb" id="accList"></div></div>
 </section>
 
 <section id="explorer" class="page">
@@ -2420,6 +2420,21 @@ function exportTripWiseCSV(){
       balance<0?'Payable to Employee':'Receivable',Math.abs(balance).toFixed(2),(t.returnedAmount||0).toFixed(2),t.closedBy||'',t.nocNumber||('NOC-'+t.id)]);
   });
   downloadFile('BlissGems_TripExpense_TripWise.csv',rows.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
+}
+// One row per individual EXPENSE entry (not per trip) - Trip-wise CSV above only gives
+// each trip's totals, this is for when the Accountant needs to see every actual spend
+// line item (category, paid to, remark, proof) under every trip, same granularity as
+// Petty Cash's "Employee Expense Sheet" export.
+function exportTripExpenseDetailCSV(){
+  const expenses=ledger.filter(l=>l.type==='expense').sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+  if(!expenses.length){alert('Koi expense entry nahi hai export karne ke liye.');return}
+  const csvEsc=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const rows=[['Date','Trip ID','Sales Person','Location','Category','Amount','Paid To','Remark','Proof Attached','Added By']];
+  expenses.forEach(l=>{
+    const t=trips.find(x=>x.id===l.tripId);
+    rows.push([String(l.at||'').slice(0,10),l.tripId,t?t.salesName:'',t?t.location:(l.location||''),l.category||'',Number(l.amount||0).toFixed(2),l.paidTo||'',l.remark||'',l.proofDataUri?'Yes':'No',l.byName||'']);
+  });
+  downloadFile('BlissGems_TripExpense_DetailedExpenses.csv',rows.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
 }
 function openReport(){
   const closed=trips.filter(t=>t.status==='closed');
