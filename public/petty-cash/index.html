@@ -2902,7 +2902,6 @@ function renderDirectorsOverview(){
 function renderDirectorsPage(){
   const cardsWrap=$('directorsCardsWrap');
   if(!cardsWrap||!canCloseLoan())return;
-  checkDirectorHisaabAutoSend();
   renderDirectorsOverview();
   cardsWrap.innerHTML=`<div class="cards" style="grid-template-columns:repeat(3,1fr)">${PC_DIRECTOR_NAMES.map(n=>{
     const bal=directorBalance(n);
@@ -2988,15 +2987,16 @@ async function sendDirectorPhoneWA(phone,message){
 // number) indistinguishable from "working as intended, nothing to send" from the UI.
 /* ===== Director Hisaab PDF - WhatsApp file send =====
    Same dedicated Director Phone Numbers channel the real-time per-entry notifyDirectorSpend()
-   used to use (never isPettyCashNoticeExcluded). Two ways this fires:
+   used to use (never isPettyCashNoticeExcluded). Fires two ways:
    1. Manually - the "📤 Send via WhatsApp" button next to the download button, for whenever
       Accounts wants to send it right now.
-   2. Automatically - checkDirectorHisaabAutoSend(), a client-side best-effort check (this app
-      has no server/cron - Spark plan has no Cloud Functions/Scheduler) that runs once per app
-      session, for any Director with a phone number set, a pending balance, and whose last auto
-      -send was 3+ days ago (or never). It only fires when an Accountant/Admin/Super Admin
-      actually has the app open - there is no guarantee it fires exactly every 3 days if nobody
-      opens the app, only that it catches up the next time someone does. */
+   2. The separate weekly GitHub Actions job (every Monday 10am IST, see
+      .github/workflows/send-petty-cash-director-pdf.yml) - only if that Director has a
+      pending balance.
+   The earlier client-side "every 3 days since last send, checked whenever someone opens the
+   app" auto-send (checkDirectorHisaabAutoSend, set up 2026-11-13) was removed 2026-12-19 per
+   Praveen's explicit ask - the weekly GitHub Actions job above already covers the automatic
+   case. */
 async function sendDirectorFileWA(phone,blob,fileName){
   const id=String(api.idInstance||'').trim(),token=String(api.apiToken||'').trim(),base=String(api.baseUrl||'https://api.green-api.com').replace(/\/$/,'');
   if(!id||!token){console.warn('GREEN-API settings missing');return 'no-credentials'}
@@ -3025,22 +3025,6 @@ async function sendDirectorHisaabPdfWA(name,isAuto){
   }else if(reasons[result]){
     toast(reasons[result]);
   }
-}
-let pcHisaabAutoSendChecked=false;
-const PC_HISAAB_AUTO_SEND_DAYS=3;
-function checkDirectorHisaabAutoSend(){
-  if(pcHisaabAutoSendChecked||!canCloseLoan())return;
-  pcHisaabAutoSendChecked=true;
-  const now=Date.now();
-  PC_DIRECTOR_NAMES.forEach(name=>{
-    const phone=pcDirectorPhones[dirId(name)];
-    if(!phone)return;
-    if(directorBalance(name)<=0)return;
-    const lastSent=(pcDirectorPhones.lastHisaabSentAt||{})[dirId(name)];
-    const ageMs=lastSent?now-new Date(lastSent).getTime():Infinity;
-    if(ageMs<PC_HISAAB_AUTO_SEND_DAYS*24*60*60*1000)return;
-    sendDirectorHisaabPdfWA(name,true);
-  });
 }
 // Full settlement only - partial Director payments are deliberately no longer allowed. The
 // amount field is auto-filled (and locked) to the exact current pending balance in the
