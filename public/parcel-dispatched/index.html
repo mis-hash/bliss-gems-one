@@ -609,6 +609,17 @@ if(window.self!==window.top){
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
+// Temporary whole-app disable switch (Praveen's ask, Dec 2026 - reversible, Firestore quota
+// relief; plans to turn it back on later). Flip PD_APP_DISABLED back to false to re-enable -
+// nothing else needs to change. While true: shows a simple notice and throws immediately, which
+// (per the documented top-level-script-abort behavior right below, for pdOfflineDbStub) stops
+// every later const/function/DOMContentLoaded-registration in this same <script> tag from ever
+// running - so no Firestore reads/syncs start at all, not just a hidden UI.
+const PD_APP_DISABLED=true;
+if(PD_APP_DISABLED){
+  document.body.innerHTML='<div style="max-width:420px;margin:15vh auto;text-align:center;font:15px Arial,sans-serif;padding:0 20px"><div style="font-size:40px;margin-bottom:12px">🚧</div><h2>Parcel Dispatch &amp; Return</h2><p style="color:#666">Ye app abhi temporarily band hai. MIS team (Praveen) se contact karein.</p></div>';
+  throw new Error('Parcel Dispatch app is temporarily disabled (PD_APP_DISABLED=true)');
+}
 const K={users:'pd_users_v2',shipto:'pd_shipto_v2',shipthrough:'pd_shipthrough_v2',api:'pd_greenapi_v2',records:'pd_records_v2',inshpresets:'pd_inshpresets_v1',couriernames:'pd_couriernames_v1',notifysettings:'pd_notify_settings_v1',featureaccess:'pd_feature_access_v1',mutedrecipients:'pd_muted_recipients_v1'};
 const FEATURE_LIST=[
   {id:'dispatchSec1',name:'Dispatch — 1. Basic Dispatch & Preparation'},
