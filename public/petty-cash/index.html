@@ -310,6 +310,7 @@ tbody tr:hover td{background:#f7faf8}
           <span style="flex:1"></span>
           <button class="btn small secondary" onclick="printReports()">🖨 Print / PDF</button>
           <button class="btn small secondary" onclick="shareReportsOnWhatsApp()">📤 Share on WhatsApp</button>
+          <button class="btn small secondary" onclick="exportStaffExpenseCSV()">⬇ Export Employee Expense Sheet</button>
         </div>
         <div class="note" id="reportRangeLabel" style="margin-top:4px"></div>
       </div>
@@ -1692,6 +1693,27 @@ function renderTeamOverviewChart(rows){
       <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>${esc(r.name)}</span><b>${fmtAmt(r.val)}</b></div>
       <div style="background:var(--mint);border-radius:5px;height:10px;overflow:hidden"><div style="width:${Math.max((r.val/max)*100,3)}%;height:100%;background:var(--g);border-radius:5px"></div></div>
     </div>`).join('');
+}
+// Accountant ke liye ek flat "employee expense sheet" - har individual spend entry apni
+// row mein (jo person ki issued cash se actually kharch hua), Reports page ka current
+// date-range filter use karke. Team Overview CSV se alag hai - wo sirf Issued/Pending
+// totals deta hai, yeh har expense line-item dikhata hai jo bookkeeping ke kaam aaye.
+function exportStaffExpenseCSV(){
+  const {from,to}=resolveReportRange();
+  const inRange=d=>{ if(!d)return true; if(from&&d<from)return false; if(to&&d>to)return false; return true; };
+  const liveIssueIds=new Set(liveLedger().filter(x=>x.type==='out').map(x=>x.id));
+  const spends=issueSpends.filter(s=>!s.deletedAt&&liveIssueIds.has(s.issueId)&&inRange(s.date))
+    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const rows=[['Date','Employee','Spent On','Amount','Proof Attached']];
+  let total=0;
+  spends.forEach(s=>{
+    const issue=ledger.find(x=>x.id===s.issueId);
+    const name=nameOfUserId(s.by||(issue?issue.personId:''));
+    rows.push([s.date,name,s.note||'',s.amount||0,s.proofDataUri?'Yes':'No']);
+    total+=(s.amount||0);
+  });
+  rows.push(['','','Total',total,'']);
+  downloadCSV('petty-cash-employee-expenses.csv',rows);
 }
 function exportTeamOverviewCSV(){
   const rows=[['Person','Total Issued','Pending (Issued)','Total Loans Given','Outstanding (Loan)','Needs Follow-up']];
