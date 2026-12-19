@@ -769,8 +769,8 @@ function renderFollowupsOverview(){
    note text the sales person typed (keyword-matched, Hindi/Hinglish + English) plus the
    recording's own duration. Honest about what it is: a keyword signal, not true call
    understanding - the UI labels it "Note-Based" for that reason. */
-const CALL_POSITIVE_WORDS=['ready','confirm','confirmed','done','yes','haan','ok','okay','theek','thik','sahi','achha','acha','good','happy','khush','satisfied','deal','order','payment','paid','approved','interested','genuine','pure','certified','available','asli'];
-const CALL_NEGATIVE_WORDS=['nahi','no','mehenga','expensive','high','late','delay','problem','issue','complaint','cancel','wait','sochunga','soch','busy','ignore','angry','gussa','refuse','reject','dispute','return','complain','slow','deny','fake','nakli','damage','tuta','tutaa','shortage','kami'];
+const CALL_POSITIVE_WORDS=['ready','confirm','confirmed','done','yes','haan','ok','okay','theek','thik','sahi','achha','acha','badhiya','mast','good','happy','khush','satisfied','deal','order','payment','paid','approved','interested','genuine','pure','certified','available','asli','pakka','pakki','manzoor','manzur','finalize','finalized','book','booked','trust','bharosa','zaroor'];
+const CALL_NEGATIVE_WORDS=['nahi','nahin','nhi','no','mehenga','mehnga','expensive','high','late','der','deri','delay','problem','issue','complaint','cancel','wait','sochunga','soch','busy','ignore','angry','gussa','naraz','naraaz','refuse','reject','dispute','return','complain','slow','deny','fake','nakli','damage','tuta','tutaa','shortage','kami','mushkil','pareshani','pareshan','jhooth','jhoot','galat','bakwas','worst','disappoint','disappointed','unhappy'];
 // Topic categories - what the call was actually about, so a Director skimming many calls
 // can see patterns ("most calls this week were stuck on Pricing") not just a bare sentiment.
 // Still just keyword-matching (no paid speech-to-text), so it can only recognize a call as
@@ -779,17 +779,18 @@ const CALL_NEGATIVE_WORDS=['nahi','no','mehenga','expensive','high','late','dela
 // specifically (quality/purity, stock, scheduling, returns, paperwork, packaging on top of
 // the original price/delivery/payment/competitor/decision set).
 const CALL_TOPIC_WORDS={
-  'Pricing':['price','rate','rates','mehenga','expensive','discount','cheap','sasta','bhav','costly'],
-  'Delivery':['delivery','delay','late','shipment','courier','dispatch','transport'],
-  'Payment':['payment','paid','advance','due','balance','cheque','upi','credit'],
-  'Competitor':['competitor','market','doosri','dusri','elsewhere','another'],
-  'Decision':['confirm','confirmed','order','deal','ready','cancel','reject','approved'],
-  'Quality':['quality','purity','pure','karat','carat','mix','mixed','grade','certified','certificate','genuine','asli','nakli','fake','original'],
+  'Pricing':['price','rate','rates','mehenga','mehnga','expensive','discount','cheap','sasta','sasti','bhav','costly','negotiate','negotiation','bargain','margin'],
+  'Delivery':['delivery','delay','late','der','deri','shipment','courier','dispatch','transport','vehicle','truck','pahuch','pahunch'],
+  'Payment':['payment','paid','advance','due','balance','cheque','upi','credit','cash','rtgs','neft','emi','installment','kisht'],
+  'Competitor':['competitor','market','doosri','dusri','doosre','dusre','elsewhere','another','compare','comparing'],
+  'Decision':['confirm','confirmed','order','deal','ready','cancel','reject','approved','finalize','finalized','book','booked','pakka','manzoor'],
+  'Quality':['quality','purity','pure','karat','carat','mix','mixed','grade','certified','certificate','genuine','asli','nakli','fake','original','hallmark','bis','lab','testing','test'],
   'Stock':['stock','available','availability','inventory','supply','shortage','kami','khatam'],
-  'Scheduling':['meeting','milna','mulakat','visit','aayenge','aaunga','kal','parso','schedule','appointment'],
-  'ReturnExchange':['return','exchange','replace','wapas','vapis','refund','swap'],
-  'Documentation':['bill','invoice','gst','document','paperwork','receipt','challan'],
-  'Packaging':['packing','packaging','box','parcel','wrap','damage','tuta','tutaa']
+  'Scheduling':['meeting','milna','mulakat','visit','aayenge','aaunga','kal','parso','schedule','appointment','callback','later'],
+  'ReturnExchange':['return','exchange','replace','wapas','vapis','refund','swap','faulty','defect','defective'],
+  'Documentation':['bill','invoice','gst','document','paperwork','receipt','challan','eway','form','signature','sign'],
+  'Packaging':['packing','packaging','box','parcel','wrap','damage','tuta','tutaa','carton','wrapping','seal','sealed','broken'],
+  'Urgency':['urgent','jaldi','turant','abhi','asap','immediately','emergency']
 };
 function analyzeCallNote(note){
   const text=String(note||'').toLowerCase();
@@ -810,6 +811,7 @@ function analyzeCallNote(note){
   if(topics.includes('ReturnExchange'))coachingTips.push('Return/exchange ka zikr hua - wajah samajh kar jaldi resolve karein, customer relationship lambe time ke liye zaroori hai.');
   if(topics.includes('Documentation'))coachingTips.push('Bill/invoice ka sawaal utha - paperwork turant clear karein, isse payment bhi jaldi aata hai.');
   if(topics.includes('Packaging'))coachingTips.push('Packaging/damage ka zikr hua - agar damage hui hai to turant replacement/compensation ki baat karein.');
+  if(topics.includes('Urgency'))coachingTips.push('Customer ne urgency dikhai - isko priority mein rakhein, jaldi follow-up na kiya to deal haath se nikal sakti hai.');
   const suggestion=negativeHits.length?'Pricing/delay jaisi concern resolve karke dobara contact karein.':(positiveHits.length?'Order/confirmation ke liye follow-up karein.':'Next call schedule karein aur outcome ko specific note mein likhein.');
   return {sentiment,positiveHits,negativeHits,topics,coachingTips,suggestion};
 }
