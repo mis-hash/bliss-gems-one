@@ -233,6 +233,15 @@ Jo bhi link mile, wahi yahan paste kar dein - data update hone par "🔄" button
 </div></div>
 
 <script>
+// Temporary whole-app disable switch (Praveen's ask, Dec 2026 - reversible, Firestore quota
+// relief). Flip AI_APP_DISABLED back to false to re-enable - nothing else needs to change.
+// Throws immediately so every later const/function/DOMContentLoaded-registration in this
+// same <script> tag never runs - no Firestore reads/syncs start at all.
+const AI_APP_DISABLED=true;
+if(AI_APP_DISABLED){
+  document.body.innerHTML='<div style="max-width:420px;margin:15vh auto;text-align:center;font:15px Arial,sans-serif;padding:0 20px"><div style="font-size:40px;margin-bottom:12px">🚧</div><h2>Directors Assistant</h2><p style="color:#666">Ye app abhi temporarily band hai. MIS team (Praveen) se contact karein.</p></div>';
+  throw new Error('Directors Assistant app is temporarily disabled (AI_APP_DISABLED=true)');
+}
 const firebaseConfig={apiKey:"AIzaSyDxcG_Z24Bv3cAP0IJsMxhUSMdh_9TYWEg",authDomain:"bliss-gems-one.firebaseapp.com",projectId:"bliss-gems-one",storageBucket:"bliss-gems-one.firebasestorage.app",messagingSenderId:"702608135517",appId:"1:702608135517:web:d848197040efb3be5f04b4"};
 let db=null;
 try{

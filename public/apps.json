@@ -3,7 +3,7 @@
     "slug": "parcel-dispatched",
     "name": "Parcel Dispatch & Return",
     "pushedAt": 0,
-    "enabled": true
+    "enabled": false
   },
   {
     "slug": "trip-expense-app",
@@ -39,12 +39,12 @@
     "slug": "ai-assistant",
     "name": "Directors Assistant",
     "pushedAt": 0,
-    "enabled": true
+    "enabled": false
   },
   {
     "slug": "sales-call-log",
     "name": "Sales Call Log",
     "pushedAt": 0,
-    "enabled": true
+    "enabled": false
   }
 ]
