@@ -207,7 +207,7 @@ if(window.self!==window.top){
 </div></section>
 
 <section id="accounts" class="page">
-<div class="hero"><div><h1>Bookkeeping Register</h1><p>Every closed trip, with NOC and entry status</p></div><div style="text-align:right"><small>ALL-TIME EXPENSE</small><strong id="accTotal">₹0</strong><div style="margin-top:8px"><button class="btn" style="background:#ffffff28;color:#fff" onclick="openReport()">📄 Export Report</button></div></div></div>
+<div class="hero"><div><h1>Bookkeeping Register</h1><p>Every closed trip, with NOC and entry status</p></div><div style="text-align:right"><small>ALL-TIME EXPENSE</small><strong id="accTotal">₹0</strong><div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button class="btn" style="background:#ffffff28;color:#fff" onclick="openReport()">📄 Export Report</button><button class="btn" style="background:#ffffff28;color:#fff" onclick="exportTripWiseCSV()">⬇ Trip-wise Sheet</button></div></div></div>
 <div class="cards"><div class="card"><small>TRIPS TO BOOK</small><b id="accToBook">0</b></div><div class="card"><small>TOTAL ISSUED</small><b id="accIssued">₹0</b></div><div class="card"><small>TOTAL EXPENSE</small><b id="accExpense">₹0</b></div><div class="card"><small>NO BILL EXPENSES</small><b id="accNoBill">0</b></div></div>
 <div class="panel"><div class="ph"><span>Sales Person Expense Summary</span><span style="display:flex;gap:6px"><button class="btn" onclick="openLedgerHeads()">🧮 Ledger Heads</button><button class="btn" onclick="exportTally()">⬇️ Tally</button><button class="btn" onclick="exportBusy()">⬇️ Busy</button></span></div><div class="pb" id="accList"></div></div>
 </section>
@@ -2405,6 +2405,21 @@ function renderDirectorInsights(){
       items.sort((a,b)=>b.avg-a.avg).map(it=>`<div class="benchrow"><span class="bdot" style="background:${colors[it.purpose]||'var(--muted)'}"></span><span class="bpurpose">${esc(it.purpose)}</span><span class="bmeta">${it.count} trip${it.count>1?'s':''}</span><b>${money(it.avg)}</b></div>`).join('')+
     `</div>`).join('');
   }
+}
+// One row per trip (not aggregated by Sales Person/Category like openReport()'s on-screen
+// modal) - lets Accounts/Admin download a sheet they can sort/filter per trip in Excel.
+// Balance shown the same way the app's own UI now does (balanceTileLabel/Value above) -
+// a negative trip balance is money the company owes the Doer, not the other way round.
+function exportTripWiseCSV(){
+  if(!trips.length){alert('Koi trip nahi hai export karne ke liye.');return}
+  const csvEsc=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const rows=[['Trip ID','Sales Person','Location','Purpose','Start Date','Due Date','Status','Advance/Issued','Expense','Balance Type','Balance Amount','Returned Amount','Closed By','NOC Number']];
+  [...trips].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).forEach(t=>{
+    const issued=tripIssued(t.id),expense=tripExpense(t.id),balance=tripBalance(t.id);
+    rows.push([t.id,t.salesName,t.location,t.purpose||'',t.startDate||'',t.dueDate||'',t.status,issued.toFixed(2),expense.toFixed(2),
+      balance<0?'Payable to Employee':'Receivable',Math.abs(balance).toFixed(2),(t.returnedAmount||0).toFixed(2),t.closedBy||'',t.nocNumber||('NOC-'+t.id)]);
+  });
+  downloadFile('BlissGems_TripExpense_TripWise.csv',rows.map(r=>r.map(csvEsc).join(',')).join('\n'),'text/csv');
 }
 function openReport(){
   const closed=trips.filter(t=>t.status==='closed');
