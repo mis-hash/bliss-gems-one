@@ -165,8 +165,13 @@ tbody tr:hover td{background:#f7faf8}
         <div class="grid">
           <div class="field"><label>Item <span style="color:var(--red)">*</span></label><input id="reqItemSearch" list="reqItemList" autocomplete="off" placeholder="Item select karein" oninput="syncItemIdFromSearch('reqItemSearch','reqItem')"><input type="hidden" id="reqItem"><datalist id="reqItemList"></datalist></div>
           <div class="field"><label>Quantity <span style="color:var(--red)">*</span></label><input type="number" id="reqQty"></div>
-          <div class="field span2"><label>Purpose / Reason</label><input id="reqPurpose" placeholder="Optional"></div>
-          <div class="field span2" style="margin-top:2px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="checkbox" id="reqReturnable" style="width:auto" onchange="toggleReqReturnableFields()"> 📅 Show / Exhibition / Tour ke liye (Returnable — kis show ke liye hai Purpose mein likhein, End Date par wapas karna compulsory)</label></div>
+          <div class="field span2"><label>Ye request kis liye hai? <span style="color:var(--red)">*</span></label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="reqPurposeType" id="reqTypeNormal" checked onchange="toggleReqReturnableFields()" style="width:auto"> 🏷 Normal Use</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="reqPurposeType" id="reqTypeReturnable" onchange="toggleReqReturnableFields()" style="width:auto"> 📅 Show / Exhibition / Tour (Returnable)</label>
+            </div>
+          </div>
+          <div class="field span2"><label id="reqPurposeLabel">Purpose / Reason</label><input id="reqPurpose" placeholder="Optional"></div>
           <div class="field hidden" id="reqStartDateWrap"><label>Start Date</label><input type="date" id="reqStartDate"></div>
           <div class="field hidden" id="reqEndDateWrap"><label>End Date <span style="color:var(--red)">*</span></label><input type="date" id="reqEndDate"></div>
         </div>
@@ -1041,16 +1046,18 @@ async function addStockOut(){
 }
 /* ===== Stationery Requests (Staff submits -> Admin issues/rejects) ===== */
 function toggleReqReturnableFields(){
-  const on=$('reqReturnable')&&$('reqReturnable').checked;
+  const on=$('reqTypeReturnable')&&$('reqTypeReturnable').checked;
   if($('reqStartDateWrap'))$('reqStartDateWrap').classList.toggle('hidden',!on);
   if($('reqEndDateWrap'))$('reqEndDateWrap').classList.toggle('hidden',!on);
+  if($('reqPurposeLabel'))$('reqPurposeLabel').innerHTML=on?'Purpose <span style="color:var(--red)">*</span> (kis show/exhibition/tour ke liye hai)':'Purpose / Reason';
+  if($('reqPurpose'))$('reqPurpose').placeholder=on?'Jaise: Jaipur Gems Expo':'Optional';
   if(on&&$('reqStartDate')&&!$('reqStartDate').value)$('reqStartDate').value=todayISO();
 }
 let _reqSubmitting=false;
 async function submitStationeryRequest(){
   if(_reqSubmitting)return;
   const item=$('reqItem').value,qty=parseInt($('reqQty').value,10),purpose=$('reqPurpose').value.trim();
-  const returnable=!!($('reqReturnable')&&$('reqReturnable').checked);
+  const returnable=!!($('reqTypeReturnable')&&$('reqTypeReturnable').checked);
   const startDate=returnable?(($('reqStartDate')&&$('reqStartDate').value)||todayISO()):'';
   const endDate=returnable?(($('reqEndDate')&&$('reqEndDate').value)||''):'';
   if(!item){
@@ -1070,7 +1077,7 @@ async function submitStationeryRequest(){
     const extra=returnable?{returnable:true,startDate,endDate,returned:false}:{};
     await db.collection('si_requests').add({item,qty,purpose,status:'PENDING',requestedBy:actor.id,requestedAt:new Date().toISOString(),...extra});
     $('reqItemSearch').value='';$('reqItem').value='';$('reqQty').value='';$('reqPurpose').value='';
-    if($('reqReturnable'))$('reqReturnable').checked=false;
+    if($('reqTypeNormal'))$('reqTypeNormal').checked=true;
     if($('reqStartDate'))$('reqStartDate').value='';
     if($('reqEndDate'))$('reqEndDate').value='';
     toggleReqReturnableFields();
@@ -1086,6 +1093,14 @@ function requestStatusPill(status){
   if(status==='REJECTED')return '<span class="pill" style="background:var(--redbg);color:var(--red)">✕ Rejected</span>';
   return '<span class="pill low">⏳ Pending</span>';
 }
+// Always shown per request (not just for Returnable ones) - so Admin/requester can tell at a
+// glance whether a request is for Normal Use or a Show/Exhibition/Tour, per Praveen's ask that
+// it should always be clear which kind of request arrived, not just when it's returnable.
+function requestTypeLabel(r){
+  return r.returnable
+    ? `<small style="color:var(--g)">📅 Trip/Tour/Show (Returnable) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`
+    : `<small style="color:var(--muted)">🏷 Normal Use</small>`;
+}
 function renderMyRequests(){
   const wrap=$('myRequestsList');if(!wrap)return;
   const mine=requests.filter(r=>r.requestedBy===currentUser).sort((a,b)=>String(b.requestedAt||'').localeCompare(String(a.requestedAt||'')));
@@ -1096,8 +1111,7 @@ function renderMyRequests(){
     let extra='';
     if(r.status==='ISSUED')extra=`<small style="color:var(--muted)">Issued by ${esc(nameOfUserId(r.issuedBy))}</small>`;
     if(r.status==='REJECTED')extra=`<small style="color:var(--muted)">Reason: ${esc(r.rejectReason||'-')}</small>`;
-    const retNote=r.returnable?`<br><small style="color:var(--g)">📅 Returnable (Exhibition/Show) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`:'';
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small>${retNote}${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
+    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small><br>${requestTypeLabel(r)}${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
   }).join(''):`<div class="emptystate">🙋<p>Abhi tak koi request nahi bheji.</p><small>Upar se naya request bhejein.</small></div>`;
 }
 function pendingRequestsCount(){ return requests.filter(r=>r.status==='PENDING').length; }
@@ -1127,8 +1141,7 @@ function renderRequestsAdmin(){
     const actions=r.status==='PENDING'
       ?`<button class="btn small primary" onclick="issueRequest('${r.id}')">✓ Issue</button> <button class="btn small danger" onclick="rejectRequest('${r.id}')">✕ Reject</button> <button class="btn small" onclick="resendRequestNotification('${r.id}')">🔔 Resend Notification</button> <button class="btn small" onclick="manualNotifyRequesterToCollect('${r.id}')">📦 Collect Reminder Bhejein</button>`
       :(r.status==='ISSUED'?`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.issuedBy))}</small>`:`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.rejectedBy))}</small>`);
-    const retNote=r.returnable?`<br><small style="color:var(--g)">📅 Returnable (Exhibition/Show) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`:'';
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small>${retNote}</div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
+    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small><br>${requestTypeLabel(r)}</div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
   }).join(''):`<div class="emptystate">📋<p>Is filter mein koi request nahi hai.</p></div>`);
 }
 async function issueRequest(id){
