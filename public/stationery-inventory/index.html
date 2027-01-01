@@ -579,7 +579,7 @@ async function sendRawWA(phone,message){
 const DEFAULT_SI_TEMPLATES={
   low_stock:{name:'Low Stock Alert',text:'⚠️ Low Stock Alert\n\nItem: {ItemName}\nIn Hand: {InHand} {Unit}\nMinimum Level: {MinLevel}\n\nPlease arrange for restocking at the earliest.'},
   stock_issued:{name:'Stock Issued',text:'📦 Stock Issued\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nIssued To: {IssuedTo}\nIssued By: {IssuedBy}'},
-  request_submitted:{name:'New Stationery Request (to Admin)',text:'🙋 New Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nRequested By: {RequestedBy}\nType: {RequestType}\nPurpose: {Purpose}\n\nPlease review and issue.\n{Link}'},
+  request_submitted:{name:'New Stationery Request (to Admin)',text:'🙋 New Stationery Request\n\n*Type: {RequestType}*\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nRequested By: {RequestedBy}\nPurpose: {Purpose}\n\nPlease review and issue.\n{Link}'},
   request_issued:{name:'Request Issued (to Requester)',text:'✅ Your Stationery Request Approved\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nIssued By: {IssuedBy}\n\nPlease collect it.'},
   request_rejected:{name:'Request Rejected (to Requester)',text:'❌ Your Stationery Request Rejected\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nReason: {Reason}'},
   request_pending_collect:{name:'Please Collect From Admin (to Requester)',text:'📦 Aapki Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\n\nPlease Admin ke paas jaakar collect karein.'},
@@ -709,7 +709,7 @@ async function notifyRequestSubmitted(item,qty,requesterId,purpose,returnable,st
   // Templates) - such saved text has no {RequestType} token, so fillTemplate would silently
   // drop it; force the Type line in instead of depending on a manual Reset to Default.
   let tplText=templateText('request_submitted');
-  if(!/\{RequestType\}/.test(tplText))tplText+='\nType: {RequestType}';
+  if(!/\{RequestType\}/.test(tplText))tplText='*Type: {RequestType}*\n\n'+tplText;
   const msg=fillTemplate(tplText,{ItemName:item.name,Qty:qty,Unit:item.unit||'',RequestedBy:nameOfUserId(requesterId),RequestType:requestType,Purpose:purpose||'-',Link:link});
   let sent=0,failed=0;
   for(const u of recipients){
