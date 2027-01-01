@@ -149,6 +149,7 @@ tbody tr:hover td{background:#f7faf8}
 <button class="superAdminOnly hidden" data-page="dash" onclick="go('dash',this)">📊 Dashboard</button>
 <button class="superAdminOnly hidden" data-page="in" onclick="go('in',this)">⬇ Stock In</button>
 <button class="superAdminOnly hidden" data-page="out" onclick="go('out',this)">⬆ Stock Out / Issue</button>
+<button class="superAdminOnly hidden" data-page="exreturns" onclick="go('exreturns',this)" id="exhibitionReturnsNavBtn">↩ Exhibition Returns</button>
 <button class="superAdminOnly hidden" data-page="items" onclick="go('items',this)">🗂 Item Master</button>
 <button class="superAdminOnly hidden" data-page="reports" onclick="go('reports',this)">📈 Reports</button>
 </nav>
@@ -165,6 +166,9 @@ tbody tr:hover td{background:#f7faf8}
           <div class="field"><label>Item <span style="color:var(--red)">*</span></label><input id="reqItemSearch" list="reqItemList" autocomplete="off" placeholder="Item select karein" oninput="syncItemIdFromSearch('reqItemSearch','reqItem')"><input type="hidden" id="reqItem"><datalist id="reqItemList"></datalist></div>
           <div class="field"><label>Quantity <span style="color:var(--red)">*</span></label><input type="number" id="reqQty"></div>
           <div class="field span2"><label>Purpose / Reason</label><input id="reqPurpose" placeholder="Optional"></div>
+          <div class="field span2" style="margin-top:2px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="checkbox" id="reqReturnable" style="width:auto" onchange="toggleReqReturnableFields()"> 📅 Show / Exhibition / Tour ke liye (Returnable — kis show ke liye hai Purpose mein likhein, End Date par wapas karna compulsory)</label></div>
+          <div class="field hidden" id="reqStartDateWrap"><label>Start Date</label><input type="date" id="reqStartDate"></div>
+          <div class="field hidden" id="reqEndDateWrap"><label>End Date <span style="color:var(--red)">*</span></label><input type="date" id="reqEndDate"></div>
         </div>
         <div style="margin-top:14px;text-align:right"><button class="btn primary" id="reqSubmitBtn" onclick="submitStationeryRequest()">＋ Send Request</button></div>
       </div>
@@ -241,6 +245,9 @@ tbody tr:hover td{background:#f7faf8}
           <div class="field"><label>Issued To <span style="color:var(--red)">*</span></label><select id="outTo"></select></div>
           <div class="field"><label>Date</label><input type="date" id="outDate"></div>
           <div class="field span2"><label>Purpose</label><input id="outPurpose" placeholder="Optional"></div>
+          <div class="field span2" style="margin-top:2px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="checkbox" id="outReturnable" style="width:auto" onchange="toggleReturnableFields()"> 📅 Show / Exhibition / Tour ke liye issue (Returnable — End Date par wapas karna compulsory)</label></div>
+          <div class="field hidden" id="outStartDateWrap"><label>Start Date</label><input type="date" id="outStartDate"></div>
+          <div class="field hidden" id="outEndDateWrap"><label>End Date <span style="color:var(--red)">*</span></label><input type="date" id="outEndDate"></div>
         </div>
         <div style="margin-top:14px;text-align:right"><button class="btn primary" id="stockOutSubmitBtn" onclick="addStockOut()">＋ Issue Stock</button></div>
       </div>
@@ -251,6 +258,16 @@ tbody tr:hover td{background:#f7faf8}
         <thead><tr><th>Date</th><th>Item</th><th class="num">Qty</th><th>Issued To</th><th>By</th><th class="superAdminOnly hidden">Action</th></tr></thead>
         <tbody id="outHistory"></tbody>
       </table></div></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-exreturns">
+    <div class="hero">
+      <div><h1>Exhibition / Show Stock — Pending Returns</h1><p style="margin-top:4px;opacity:.9">Show/Exhibition/Tour ke liye jo stationery issue hui hai, uska return yahan track hota hai — End Date ke baad wapas lena compulsory hai.</p></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Pending Returns</span></div>
+      <div class="pb" id="exhibitionReturnsList"></div>
     </div>
   </section>
 
@@ -313,6 +330,7 @@ tbody tr:hover td{background:#f7faf8}
 <button class="superAdminOnly hidden" data-page="dash" onclick="go('dash',this)"><span>📊</span>Dashboard</button>
 <button class="superAdminOnly hidden" data-page="in" onclick="go('in',this)"><span>⬇</span>Stock In</button>
 <button class="superAdminOnly hidden" data-page="out" onclick="go('out',this)"><span>⬆</span>Stock Out</button>
+<button class="superAdminOnly hidden" data-page="exreturns" onclick="go('exreturns',this)"><span>↩</span>Ex. Returns</button>
 <button class="superAdminOnly hidden" data-page="items" onclick="go('items',this)"><span>🗂</span>Items</button>
 <button class="superAdminOnly hidden" data-page="reports" onclick="go('reports',this)"><span>📈</span>Reports</button>
 </div>
@@ -551,7 +569,8 @@ const DEFAULT_SI_TEMPLATES={
   request_issued:{name:'Request Issued (to Requester)',text:'✅ Your Stationery Request Approved\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nIssued By: {IssuedBy}\n\nPlease collect it.'},
   request_rejected:{name:'Request Rejected (to Requester)',text:'❌ Your Stationery Request Rejected\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nReason: {Reason}'},
   request_pending_collect:{name:'Please Collect From Admin (to Requester)',text:'📦 Aapki Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\n\nPlease Admin ke paas jaakar collect karein.'},
-  low_stock_market:{name:'Market Se Laane Wale Ko (Anil Saini)',text:'⚠️ Low Stock Alert — Stationery Requirement\n\n{ItemsList}\n\nKripya Admin se requirement match karke arrange karein as soon as possible.'}
+  low_stock_market:{name:'Market Se Laane Wale Ko (Anil Saini)',text:'⚠️ Low Stock Alert — Stationery Requirement\n\n{ItemsList}\n\nKripya Admin se requirement match karke arrange karein as soon as possible.'},
+  exhibition_return_overdue:{name:'Exhibition/Show Stock Overdue Return (to Admin)',text:'⚠️ Exhibition/Show Stock — Return Overdue\n\n{ItemsList}\n\nKripya jald se jald wapas lein aur app mein "Mark Returned" karein.'}
 };
 function fillTemplate(text,vars){
   return text.replace(/\{(\w+)\}/g,(m,k)=>vars[k]!==undefined?vars[k]:m);
@@ -807,7 +826,7 @@ function refreshLoginBadge(){
   $('loginBadge').textContent=u?'👤 '+u.name:'Not Logged In';
   $('logoutBtn').classList.toggle('hidden',!u);
 }
-const ADMIN_ONLY_PAGES=['dash','in','out','items','reports','requests'];
+const ADMIN_ONLY_PAGES=['dash','in','out','exreturns','items','reports','requests'];
 function applyFeatureVisibility(){
   document.querySelectorAll('.superAdminOnly').forEach(el=>el.classList.toggle('hidden',!isAdminRole()));
   // Message Templates / Low Stock Alerts need the actual Super Admin unlock, not just any
@@ -833,11 +852,14 @@ function renderDash(){
   const monthPrefix=todayISO().slice(0,7);
   const inThisMonth=inLog.filter(x=>!x.deletedAt&&String(x.date||'').startsWith(monthPrefix)).reduce((s,x)=>s+(x.qty||0),0);
   const outThisMonth=outLog.filter(x=>!x.deletedAt&&String(x.date||'').startsWith(monthPrefix)).reduce((s,x)=>s+(x.qty||0),0);
+  const exReturns=computeExhibitionReturns();
+  const exOverdue=exReturns.filter(x=>x.overdue).length;
   const tiles=[
     {label:'TOTAL ITEMS',val:items.length,ic:'📦',accent:'#1D5FA6',accentbg:'#E8F1FC'},
     {label:'LOW STOCK ALERTS',val:low,warn:low>0,ic:'⚠️',accent:'#a66b08',accentbg:'#fff6df'},
     {label:'STOCK IN (THIS MONTH)',val:inThisMonth,ic:'📥',accent:'#1B7A63',accentbg:'#E8F8F2'},
-    {label:'STOCK OUT (THIS MONTH)',val:outThisMonth,ic:'📤',accent:'#A6350C',accentbg:'#FDEDE6'}
+    {label:'STOCK OUT (THIS MONTH)',val:outThisMonth,ic:'📤',accent:'#A6350C',accentbg:'#FDEDE6'},
+    {label:'EXHIBITION STOCK PENDING RETURN',val:exReturns.length,warn:exOverdue>0,ic:'↩',accent:'#6B3FA0',accentbg:'#F2E9FB'}
   ];
   $('statTiles').innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}" style="--accent:${t.accent};--accentbg:${t.accentbg}"><div class="ic">${t.ic}</div><small>${esc(t.label)}</small><b>${t.val}</b></div>`).join('');
   if($('heroTotalItems'))$('heroTotalItems').textContent=items.length;
@@ -966,11 +988,21 @@ async function addStockIn(){
     if(btn)btn.disabled=false;
   }
 }
+function toggleReturnableFields(){
+  const on=$('outReturnable')&&$('outReturnable').checked;
+  if($('outStartDateWrap'))$('outStartDateWrap').classList.toggle('hidden',!on);
+  if($('outEndDateWrap'))$('outEndDateWrap').classList.toggle('hidden',!on);
+  if(on&&$('outStartDate')&&!$('outStartDate').value)$('outStartDate').value=todayISO();
+}
 let _stockOutSubmitting=false;
 async function addStockOut(){
   if(_stockOutSubmitting)return;
   const item=$('outItem').value,qty=parseInt($('outQty').value,10),to=$('outTo').value,purpose=$('outPurpose').value.trim(),date=$('outDate').value||todayISO();
+  const returnable=!!($('outReturnable')&&$('outReturnable').checked);
+  const startDate=returnable?(($('outStartDate')&&$('outStartDate').value)||date):'';
+  const endDate=returnable?(($('outEndDate')&&$('outEndDate').value)||''):'';
   if(!item||!qty||!to){alert('Item, Quantity aur Issued To zaroori hai.');return}
+  if(returnable&&!endDate){alert('Show/Exhibition/Tour ke liye End Date zaroori hai (kab wapas karna hai).');return}
   const it=items.find(x=>x.id===item);
   if(it&&qty>(it.stock||0)){if(!confirm(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai. Phir bhi issue karein?`))return}
   // Same item issued again within a few days is often a genuine repeat need, but can also be
@@ -987,10 +1019,15 @@ async function addStockOut(){
   const btn=$('stockOutSubmitBtn');if(btn)btn.disabled=true;
   try{
     const actor=loggedUser();
-    await db.collection('si_stock_out').add({item,qty,to,purpose,date,by:actor?actor.id:'',at:new Date().toISOString()});
+    const extra=returnable?{returnable:true,startDate,endDate,returned:false}:{};
+    await db.collection('si_stock_out').add({item,qty,to,purpose,date,by:actor?actor.id:'',at:new Date().toISOString(),...extra});
     await db.collection('si_items').doc(item).update({stock:firebase.firestore.FieldValue.increment(-qty)});
     $('outItemSearch').value='';$('outItem').value='';$('outQty').value='';$('outPurpose').value='';
-    toast('Stock issued');
+    if($('outReturnable'))$('outReturnable').checked=false;
+    if($('outStartDate'))$('outStartDate').value='';
+    if($('outEndDate'))$('outEndDate').value='';
+    toggleReturnableFields();
+    toast(returnable?'Stock issued (Returnable — End Date par wapas lena hoga)':'Stock issued');
     if(it)notifyIssue(it,qty,to,actor?actor.id:'');
     if(it && (it.stock||0)-qty<=(it.min||0))notifyLowStock({...it,stock:(it.stock||0)-qty});
   }finally{
@@ -999,24 +1036,40 @@ async function addStockOut(){
   }
 }
 /* ===== Stationery Requests (Staff submits -> Admin issues/rejects) ===== */
+function toggleReqReturnableFields(){
+  const on=$('reqReturnable')&&$('reqReturnable').checked;
+  if($('reqStartDateWrap'))$('reqStartDateWrap').classList.toggle('hidden',!on);
+  if($('reqEndDateWrap'))$('reqEndDateWrap').classList.toggle('hidden',!on);
+  if(on&&$('reqStartDate')&&!$('reqStartDate').value)$('reqStartDate').value=todayISO();
+}
 let _reqSubmitting=false;
 async function submitStationeryRequest(){
   if(_reqSubmitting)return;
   const item=$('reqItem').value,qty=parseInt($('reqQty').value,10),purpose=$('reqPurpose').value.trim();
+  const returnable=!!($('reqReturnable')&&$('reqReturnable').checked);
+  const startDate=returnable?(($('reqStartDate')&&$('reqStartDate').value)||todayISO()):'';
+  const endDate=returnable?(($('reqEndDate')&&$('reqEndDate').value)||''):'';
   if(!item){
     const typed=($('reqItemSearch').value||'').trim();
     alert(typed?'"'+typed+'" list mein se match nahi hua - kripya dropdown se item select karein (spelling match karni chahiye).':'Item select karna zaroori hai.');
     return;
   }
   if(!qty){alert('Quantity zaroori hai.');return}
+  if(returnable&&!purpose){alert('Show/Exhibition/Tour ke liye Purpose mein likhein ye kiske liye (kis show/exhibition ke liye) hai.');return}
+  if(returnable&&!endDate){alert('Show/Exhibition/Tour ke liye End Date zaroori hai (kab wapas karna hai).');return}
   const actor=loggedUser();
   if(!actor)return;
   const it=items.find(x=>x.id===item);
   _reqSubmitting=true;
   const btn=$('reqSubmitBtn');if(btn)btn.disabled=true;
   try{
-    await db.collection('si_requests').add({item,qty,purpose,status:'PENDING',requestedBy:actor.id,requestedAt:new Date().toISOString()});
+    const extra=returnable?{returnable:true,startDate,endDate,returned:false}:{};
+    await db.collection('si_requests').add({item,qty,purpose,status:'PENDING',requestedBy:actor.id,requestedAt:new Date().toISOString(),...extra});
     $('reqItemSearch').value='';$('reqItem').value='';$('reqQty').value='';$('reqPurpose').value='';
+    if($('reqReturnable'))$('reqReturnable').checked=false;
+    if($('reqStartDate'))$('reqStartDate').value='';
+    if($('reqEndDate'))$('reqEndDate').value='';
+    toggleReqReturnableFields();
     toast('Request bhej diya gaya');
     if(it){notifyRequestSubmitted(it,qty,actor.id,purpose);notifyRequesterToCollect(it,qty,actor.id);}
   }finally{
@@ -1039,7 +1092,8 @@ function renderMyRequests(){
     let extra='';
     if(r.status==='ISSUED')extra=`<small style="color:var(--muted)">Issued by ${esc(nameOfUserId(r.issuedBy))}</small>`;
     if(r.status==='REJECTED')extra=`<small style="color:var(--muted)">Reason: ${esc(r.rejectReason||'-')}</small>`;
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small>${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
+    const retNote=r.returnable?`<br><small style="color:var(--g)">📅 Returnable (Exhibition/Show) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`:'';
+    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small>${retNote}${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
   }).join(''):`<div class="emptystate">🙋<p>Abhi tak koi request nahi bheji.</p><small>Upar se naya request bhejein.</small></div>`;
 }
 function pendingRequestsCount(){ return requests.filter(r=>r.status==='PENDING').length; }
@@ -1069,7 +1123,8 @@ function renderRequestsAdmin(){
     const actions=r.status==='PENDING'
       ?`<button class="btn small primary" onclick="issueRequest('${r.id}')">✓ Issue</button> <button class="btn small danger" onclick="rejectRequest('${r.id}')">✕ Reject</button> <button class="btn small" onclick="resendRequestNotification('${r.id}')">🔔 Resend Notification</button> <button class="btn small" onclick="manualNotifyRequesterToCollect('${r.id}')">📦 Collect Reminder Bhejein</button>`
       :(r.status==='ISSUED'?`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.issuedBy))}</small>`:`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.rejectedBy))}</small>`);
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small></div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
+    const retNote=r.returnable?`<br><small style="color:var(--g)">📅 Returnable (Exhibition/Show) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`:'';
+    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small>${retNote}</div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
   }).join(''):`<div class="emptystate">📋<p>Is filter mein koi request nahi hai.</p></div>`);
 }
 async function issueRequest(id){
@@ -1078,7 +1133,8 @@ async function issueRequest(id){
   const it=items.find(x=>x.id===r.item);
   if(it&&r.qty>(it.stock||0)){if(!confirm(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai. Phir bhi issue karein?`))return}
   const actor=loggedUser();
-  await db.collection('si_stock_out').add({item:r.item,qty:r.qty,to:r.requestedBy,purpose:r.purpose||'Stationery Request',date:todayISO(),by:actor?actor.id:'',at:new Date().toISOString(),fromRequest:id});
+  const extra=r.returnable?{returnable:true,startDate:r.startDate||'',endDate:r.endDate||'',returned:false}:{};
+  await db.collection('si_stock_out').add({item:r.item,qty:r.qty,to:r.requestedBy,purpose:r.purpose||'Stationery Request',date:todayISO(),by:actor?actor.id:'',at:new Date().toISOString(),fromRequest:id,...extra});
   await db.collection('si_items').doc(r.item).update({stock:firebase.firestore.FieldValue.increment(-r.qty)});
   await db.collection('si_requests').doc(id).update({status:'ISSUED',issuedBy:actor?actor.id:'',issuedAt:new Date().toISOString()});
   toast('Request issue ho gaya');
@@ -1134,6 +1190,91 @@ async function restoreStockOut(id){
   await db.collection('si_stock_out').doc(id).update({deletedAt:firebase.firestore.FieldValue.delete(),deletedBy:firebase.firestore.FieldValue.delete()});
   await db.collection('si_items').doc(x.item).update({stock:firebase.firestore.FieldValue.increment(-x.qty)});
   toast('Stock Out entry restored');
+}
+
+/* ===== Exhibition / Show / Tour returnable stock tracking =====
+   A Stock Out entry issued with the "Returnable" checkbox gets returnable:true, a startDate/
+   endDate, and returned:false. It stays a normal Stock Out entry otherwise (still reduces
+   si_items stock the same way) - this section only adds a second, independent "has it come
+   back" status on top, so it never changes how existing (non-returnable) entries behave. */
+function computeExhibitionReturns(){
+  const today=todayISO();
+  return outLog.filter(x=>!x.deletedAt&&x.returnable&&!x.returned).map(x=>({...x,overdue:!!(x.endDate&&x.endDate<today)})).sort((a,b)=>String(a.endDate||'').localeCompare(String(b.endDate||'')));
+}
+// Overdue-return WhatsApp nudge goes to Admin/Director (not the Doer who has the stock) -
+// the Doer already knows they're holding show/exhibition stock; it's Admin's job to chase it
+// back. One combined message for every overdue entry at once, same flood-avoidance pattern as
+// buildMarketAlertMessage above, not one message per item.
+function buildExhibitionReturnOverdueMessage(dueItems){
+  const list=dueItems.map(x=>`- ${itemName(x.item)} (Qty ${x.qty}) — Issued to ${nameOfUserId(x.to)} — End Date: ${x.endDate}`).join('\n');
+  return fillTemplate(templateText('exhibition_return_overdue'),{ItemsList:list});
+}
+function notifyAdminsOfOverdueReturns(dueItems){
+  if(!dueItems.length)return;
+  const admins=users.filter(u=>u.active!==false && u.appRoles && (u.appRoles[APP_SLUG]==='admin'||u.appRoles[APP_SLUG]==='director') && u.phone);
+  const msg=buildExhibitionReturnOverdueMessage(dueItems);
+  admins.forEach(u=>sendRawWA(u.phone,msg).catch(e=>console.error('exhibition return overdue WA failed:',e)));
+}
+// "Har ghante" auto-repeat, unlike this app's other reminders (Market/Request resend) which
+// only repeat once/day - a per-entry last-sent timestamp (not just a date string) in masters
+// so it fires again every hour an entry stays overdue, same Super Admin opt-out toggle pattern.
+// Spark plan has no background job, so - same limitation as the other in-app reminders here -
+// this only actually fires while someone has this page open in a browser tab; it is not a true
+// server-side hourly cron.
+const EXHIBITION_RETURN_REMINDER_REPEAT_HOURS=1;
+function maybeAutoSendExhibitionReturnReminders(list){
+  if(!mastersLoaded)return;
+  if(masters.exhibitionReturnRemindersEnabled===false)return; // defaults ON - runs automatically unless Super Admin turns it off
+  const overdue=list.filter(x=>x.overdue);
+  if(!overdue.length)return;
+  const due=overdue.filter(x=>{
+    const lastSent=(masters.exhibitionReturnReminders||{})[x.id]||null;
+    const hoursSince=lastSent?(Date.now()-new Date(lastSent).getTime())/3600000:Infinity;
+    return hoursSince>=EXHIBITION_RETURN_REMINDER_REPEAT_HOURS;
+  });
+  if(!due.length)return;
+  notifyAdminsOfOverdueReturns(due);
+  if(!masters.exhibitionReturnReminders)masters.exhibitionReturnReminders={};
+  due.forEach(x=>{ masters.exhibitionReturnReminders[x.id]=new Date().toISOString(); });
+  saveMasters();
+}
+function toggleExhibitionReturnReminders(){
+  if(!superAdminUnlocked){alert('Sirf Super Admin ye setting badal sakta hai.');return}
+  masters.exhibitionReturnRemindersEnabled=masters.exhibitionReturnRemindersEnabled===false?true:false;
+  saveMasters();
+  renderExhibitionReturns();
+}
+function renderExhibitionReturns(){
+  const wrap=$('exhibitionReturnsList');if(!wrap)return;
+  const list=computeExhibitionReturns();
+  maybeAutoSendExhibitionReturnReminders(list);
+  const badge=$('exhibitionReturnsNavBtn');
+  if(badge){
+    let dot=badge.querySelector('.reqCountBadge');
+    const overdueCount=list.filter(x=>x.overdue).length;
+    if(list.length){
+      if(!dot){dot=document.createElement('span');dot.className='reqCountBadge';dot.style.cssText='margin-left:auto;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px';badge.appendChild(dot);}
+      dot.style.background=overdueCount?'var(--red)':'var(--amber)';
+      dot.textContent=list.length;
+    }else if(dot)dot.remove();
+  }
+  const toggleHtml=superAdminUnlocked?`<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;margin-bottom:10px"><input type="checkbox" style="width:auto" ${masters.exhibitionReturnRemindersEnabled===false?'':'checked'} onchange="toggleExhibitionReturnReminders()"> 🔔 Overdue return par Admin ko har ghante WhatsApp reminder (auto)</label>`:'';
+  wrap.innerHTML=toggleHtml+(list.length?list.map(x=>{
+    const name=itemName(x.item);
+    const statusPill=x.overdue?'<span class="pill low">⚠ Overdue</span>':'<span class="pill ok">⏳ Pending</span>';
+    const returnBtn=isAdminRole()?`<button class="btn small primary" onclick="markStationeryReturned('${esc(x.id)}')">✓ Mark Returned</button>`:'';
+    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${x.qty} • Issued to ${esc(nameOfUserId(x.to))} • ${esc(x.startDate||'-')} → ${esc(x.endDate||'-')}${x.purpose?' • '+esc(x.purpose):''}</small></div><span style="display:flex;gap:8px;align-items:center">${statusPill}${returnBtn}</span></div>`;
+  }).join(''):`<div class="emptystate">↩<p>Koi exhibition/show stock pending return nahi hai.</p><small>Stock Out mein "Returnable" check karke issue karein.</small></div>`);
+}
+async function markStationeryReturned(id){
+  if(!isAdminRole()){alert('Sirf Admin/Director return mark kar sakte hain.');return}
+  const x=outLog.find(e=>e.id===id);if(!x)return;
+  if(x.deletedAt||x.returned||!x.returnable)return;
+  if(!confirm((itemName(x.item))+' (Qty '+x.qty+') wapas mil gaya — is entry ko Returned mark karna hai? Stock wapas current stock mein add ho jayega.'))return;
+  const actor=loggedUser();
+  await db.collection('si_stock_out').doc(id).update({returned:true,returnedAt:new Date().toISOString(),returnedBy:actor?actor.id:''});
+  await db.collection('si_items').doc(x.item).update({stock:firebase.firestore.FieldValue.increment(x.qty)});
+  toast('Return mark ho gaya, stock wapas add ho gaya');
 }
 // Permanent delete removes the entry forever (no restore). If it was never disabled first,
 // its stock effect is still live and must be reversed now, same direction as deleteStockIn/Out
@@ -1402,6 +1543,7 @@ function renderAll(){
   renderDash();
   renderSelects();
   renderLogs();
+  renderExhibitionReturns();
   renderItems();
   renderReports();
   renderMyRequests();
