@@ -1004,7 +1004,11 @@ async function addStockOut(){
   if(!item||!qty||!to){alert('Item, Quantity aur Issued To zaroori hai.');return}
   if(returnable&&!endDate){alert('Show/Exhibition/Tour ke liye End Date zaroori hai (kab wapas karna hai).');return}
   const it=items.find(x=>x.id===item);
-  if(it&&qty>(it.stock||0)){if(!confirm(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai. Phir bhi issue karein?`))return}
+  // Hard block, not just a confirm-to-override - negative stock was showing up in the low
+  // stock WhatsApp alert (confirmed real: Stapler Pins/Marker went to -1) because this used to
+  // let Admin confirm past zero. Stock can never go below zero now; fix the actual Stock
+  // In/Out entries first if the real count looks wrong.
+  if(it&&qty>(it.stock||0)){alert(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai - itni quantity issue nahi ho sakti. Stock In karein ya Stock In/Out entries check karein.`);return}
   // Same item issued again within a few days is often a genuine repeat need, but can also be
   // an accidental duplicate entry - flag it so the person issuing it gets one chance to catch
   // a mistake before it's saved, without blocking legitimate repeat issues.
@@ -1131,7 +1135,9 @@ async function issueRequest(id){
   if(!isAdminRole()){alert('Sirf Admin/Director requests issue kar sakte hain.');return}
   const r=requests.find(x=>x.id===id);if(!r)return;
   const it=items.find(x=>x.id===r.item);
-  if(it&&r.qty>(it.stock||0)){if(!confirm(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai. Phir bhi issue karein?`))return}
+  // Same hard block as addStockOut() above - stock can never go below zero via approving a
+  // request either; Reject the request or Stock In first instead.
+  if(it&&r.qty>(it.stock||0)){alert(`Sirf ${it.stock||0} ${it.unit||''} stock mein hai - itni quantity issue nahi ho sakti. Pehle Stock In karein.`);return}
   const actor=loggedUser();
   const extra=r.returnable?{returnable:true,startDate:r.startDate||'',endDate:r.endDate||'',returned:false}:{};
   await db.collection('si_stock_out').add({item:r.item,qty:r.qty,to:r.requestedBy,purpose:r.purpose||'Stationery Request',date:todayISO(),by:actor?actor.id:'',at:new Date().toISOString(),fromRequest:id,...extra});
