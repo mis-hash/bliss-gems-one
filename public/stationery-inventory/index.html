@@ -208,6 +208,10 @@ tbody tr:hover td{background:#f7faf8}
       <div class="heroStat"><small>TOTAL ITEMS</small><strong id="heroTotalItems">0</strong></div>
     </div>
     <div class="cards" id="statTiles"></div>
+    <div class="panel hidden" id="dashExReturnsPanel">
+      <div class="ph"><span>↩ Exhibition / Show Stock — Return Due</span><button class="btn small" onclick="go('exreturns')">Sab dekhein →</button></div>
+      <div class="pb" id="dashExReturnsList"></div>
+    </div>
     <div class="panel">
       <div class="ph"><span>Current Stock</span><input id="stockSearchBox" placeholder="🔍 Item ya category search karein..." oninput="renderDash()" style="max-width:240px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:#fff;color:var(--txt)"></div>
       <div class="pb"><div class="tablewrap"><table>
@@ -249,8 +253,13 @@ tbody tr:hover td{background:#f7faf8}
           <div class="field"><label>Quantity <span style="color:var(--red)">*</span></label><input type="number" id="outQty"></div>
           <div class="field"><label>Issued To <span style="color:var(--red)">*</span></label><select id="outTo"></select></div>
           <div class="field"><label>Date</label><input type="date" id="outDate"></div>
-          <div class="field span2"><label>Purpose</label><input id="outPurpose" placeholder="Optional"></div>
-          <div class="field span2" style="margin-top:2px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="checkbox" id="outReturnable" style="width:auto" onchange="toggleReturnableFields()"> 📅 Show / Exhibition / Tour ke liye issue (Returnable — End Date par wapas karna compulsory)</label></div>
+          <div class="field span2"><label>Ye stock kis liye issue ho raha hai? <span style="color:var(--red)">*</span></label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="outPurposeType" id="outTypeNormal" checked onchange="toggleReturnableFields()" style="width:auto"> 🏷 Normal Use</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="outPurposeType" id="outTypeReturnable" onchange="toggleReturnableFields()" style="width:auto"> 📅 Show / Exhibition / Tour (Returnable)</label>
+            </div>
+          </div>
+          <div class="field span2"><label id="outPurposeLabel">Purpose</label><input id="outPurpose" placeholder="Optional"></div>
           <div class="field hidden" id="outStartDateWrap"><label>Start Date</label><input type="date" id="outStartDate"></div>
           <div class="field hidden" id="outEndDateWrap"><label>End Date <span style="color:var(--red)">*</span></label><input type="date" id="outEndDate"></div>
         </div>
@@ -867,6 +876,12 @@ function renderDash(){
     {label:'EXHIBITION STOCK PENDING RETURN',val:exReturns.length,warn:exOverdue>0,ic:'↩',accent:'#6B3FA0',accentbg:'#F2E9FB'}
   ];
   $('statTiles').innerHTML=tiles.map(t=>`<div class="card${t.warn?' warn':''}" style="--accent:${t.accent};--accentbg:${t.accentbg}"><div class="ic">${t.ic}</div><small>${esc(t.label)}</small><b>${t.val}</b></div>`).join('');
+  // Admin ko is Dashboard pe hi pending/overdue returns dikh jayein - Exhibition Returns page
+  // par jaane ki zaroorat na ho sirf dekhne ke liye (stat tile sirf count dikhata tha).
+  if($('dashExReturnsPanel')){
+    $('dashExReturnsPanel').classList.toggle('hidden',!exReturns.length);
+    if($('dashExReturnsList'))$('dashExReturnsList').innerHTML=exReturns.map(exhibitionReturnRowHtml).join('');
+  }
   if($('heroTotalItems'))$('heroTotalItems').textContent=items.length;
   const stockQ=(($('stockSearchBox')&&$('stockSearchBox').value)||'').trim().toLowerCase();
   const stockList=stockQ?items.filter(x=>(x.name||'').toLowerCase().includes(stockQ)||(x.category||'').toLowerCase().includes(stockQ)):items;
@@ -994,19 +1009,22 @@ async function addStockIn(){
   }
 }
 function toggleReturnableFields(){
-  const on=$('outReturnable')&&$('outReturnable').checked;
+  const on=$('outTypeReturnable')&&$('outTypeReturnable').checked;
   if($('outStartDateWrap'))$('outStartDateWrap').classList.toggle('hidden',!on);
   if($('outEndDateWrap'))$('outEndDateWrap').classList.toggle('hidden',!on);
+  if($('outPurposeLabel'))$('outPurposeLabel').innerHTML=on?'Purpose <span style="color:var(--red)">*</span> (kis show/exhibition/tour ke liye hai)':'Purpose';
+  if($('outPurpose'))$('outPurpose').placeholder=on?'Jaise: Jaipur Gems Expo':'Optional';
   if(on&&$('outStartDate')&&!$('outStartDate').value)$('outStartDate').value=todayISO();
 }
 let _stockOutSubmitting=false;
 async function addStockOut(){
   if(_stockOutSubmitting)return;
   const item=$('outItem').value,qty=parseInt($('outQty').value,10),to=$('outTo').value,purpose=$('outPurpose').value.trim(),date=$('outDate').value||todayISO();
-  const returnable=!!($('outReturnable')&&$('outReturnable').checked);
+  const returnable=!!($('outTypeReturnable')&&$('outTypeReturnable').checked);
   const startDate=returnable?(($('outStartDate')&&$('outStartDate').value)||date):'';
   const endDate=returnable?(($('outEndDate')&&$('outEndDate').value)||''):'';
   if(!item||!qty||!to){alert('Item, Quantity aur Issued To zaroori hai.');return}
+  if(returnable&&!purpose){alert('Show/Exhibition/Tour ke liye Purpose mein likhein ye kiske liye (kis show/exhibition/tour ke liye) hai.');return}
   if(returnable&&!endDate){alert('Show/Exhibition/Tour ke liye End Date zaroori hai (kab wapas karna hai).');return}
   const it=items.find(x=>x.id===item);
   // Hard block, not just a confirm-to-override - negative stock was showing up in the low
@@ -1032,7 +1050,7 @@ async function addStockOut(){
     await db.collection('si_stock_out').add({item,qty,to,purpose,date,by:actor?actor.id:'',at:new Date().toISOString(),...extra});
     await db.collection('si_items').doc(item).update({stock:firebase.firestore.FieldValue.increment(-qty)});
     $('outItemSearch').value='';$('outItem').value='';$('outQty').value='';$('outPurpose').value='';
-    if($('outReturnable'))$('outReturnable').checked=false;
+    if($('outTypeNormal'))$('outTypeNormal').checked=true;
     if($('outStartDate'))$('outStartDate').value='';
     if($('outEndDate'))$('outEndDate').value='';
     toggleReturnableFields();
@@ -1263,6 +1281,14 @@ function toggleExhibitionReturnReminders(){
   saveMasters();
   renderExhibitionReturns();
 }
+// Shared row markup - also used by the Dashboard's "Return Due" panel (renderDash) so Admin
+// sees these without having to go to the Exhibition Returns page first.
+function exhibitionReturnRowHtml(x){
+  const name=itemName(x.item);
+  const statusPill=x.overdue?'<span class="pill low">⚠ Overdue</span>':'<span class="pill ok">⏳ Pending</span>';
+  const returnBtn=isAdminRole()?`<button class="btn small primary" onclick="markStationeryReturned('${esc(x.id)}')">✓ Mark Returned</button>`:'';
+  return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${x.qty} • Issued to ${esc(nameOfUserId(x.to))} • ${esc(x.startDate||'-')} → ${esc(x.endDate||'-')}${x.purpose?' • '+esc(x.purpose):''}</small></div><span style="display:flex;gap:8px;align-items:center">${statusPill}${returnBtn}</span></div>`;
+}
 function renderExhibitionReturns(){
   const wrap=$('exhibitionReturnsList');if(!wrap)return;
   const list=computeExhibitionReturns();
@@ -1278,12 +1304,7 @@ function renderExhibitionReturns(){
     }else if(dot)dot.remove();
   }
   const toggleHtml=superAdminUnlocked?`<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;margin-bottom:10px"><input type="checkbox" style="width:auto" ${masters.exhibitionReturnRemindersEnabled===false?'':'checked'} onchange="toggleExhibitionReturnReminders()"> 🔔 Overdue return par Admin ko har ghante WhatsApp reminder (auto)</label>`:'';
-  wrap.innerHTML=toggleHtml+(list.length?list.map(x=>{
-    const name=itemName(x.item);
-    const statusPill=x.overdue?'<span class="pill low">⚠ Overdue</span>':'<span class="pill ok">⏳ Pending</span>';
-    const returnBtn=isAdminRole()?`<button class="btn small primary" onclick="markStationeryReturned('${esc(x.id)}')">✓ Mark Returned</button>`:'';
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${x.qty} • Issued to ${esc(nameOfUserId(x.to))} • ${esc(x.startDate||'-')} → ${esc(x.endDate||'-')}${x.purpose?' • '+esc(x.purpose):''}</small></div><span style="display:flex;gap:8px;align-items:center">${statusPill}${returnBtn}</span></div>`;
-  }).join(''):`<div class="emptystate">↩<p>Koi exhibition/show stock pending return nahi hai.</p><small>Stock Out mein "Returnable" check karke issue karein.</small></div>`);
+  wrap.innerHTML=toggleHtml+(list.length?list.map(exhibitionReturnRowHtml).join(''):`<div class="emptystate">↩<p>Koi exhibition/show stock pending return nahi hai.</p><small>Stock Out mein "Returnable" check karke issue karein.</small></div>`);
 }
 async function markStationeryReturned(id){
   if(!isAdminRole()){alert('Sirf Admin/Director return mark kar sakte hain.');return}
