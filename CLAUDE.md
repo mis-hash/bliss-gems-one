@@ -48,6 +48,7 @@ lost) can pick up exactly where the previous session left off. Read this first.
   at all (to Anthropic or MIDAP), regardless of secrets. `functions/index.js` still
   exists in the repo (harmless dead code) — do not assume it runs, and do not spend time
   debugging its secrets/deploy unless the user revisits the Blaze decision.
+  **Reaffirmed again Jan 2027** ("No blanze plan") — still a firm no, Spark stays.
 - **No-Blaze pattern for anything needing a scheduled job or an outbound API call**
   (established Dec 2026 for Orders Live / Petty Cash reminders, see their sections below):
   use a **GitHub Actions scheduled workflow** (`.github/workflows/*.yml`, `on: schedule` +
