@@ -705,7 +705,12 @@ async function notifyRequestSubmitted(item,qty,requesterId,purpose,returnable,st
     return {sent:0,failed:0,noRecipients:true};
   }
   const link='https://bliss-gems-one.web.app/stationery-inventory/?page=requests';
-  const msg=fillTemplate(templateText('request_submitted'),{ItemName:item.name,Qty:qty,Unit:item.unit||'',RequestedBy:nameOfUserId(requesterId),RequestType:requestType,Purpose:purpose||'-',Link:link});
+  // Fallback for an Admin-customized template saved before {RequestType} existed (Manage ->
+  // Templates) - such saved text has no {RequestType} token, so fillTemplate would silently
+  // drop it; force the Type line in instead of depending on a manual Reset to Default.
+  let tplText=templateText('request_submitted');
+  if(!/\{RequestType\}/.test(tplText))tplText+='\nType: {RequestType}';
+  const msg=fillTemplate(tplText,{ItemName:item.name,Qty:qty,Unit:item.unit||'',RequestedBy:nameOfUserId(requesterId),RequestType:requestType,Purpose:purpose||'-',Link:link});
   let sent=0,failed=0;
   for(const u of recipients){
     console.log('[request-submitted] sending to',u.name,u.phone);
@@ -1115,10 +1120,12 @@ function requestStatusPill(status){
 // Always shown per request (not just for Returnable ones) - so Admin/requester can tell at a
 // glance whether a request is for Normal Use or a Show/Exhibition/Tour, per Praveen's ask that
 // it should always be clear which kind of request arrived, not just when it's returnable.
+// Rendered as a colored pill badge right next to the item name (the row's header), not a small
+// muted line buried below, per Praveen's ask that the type be highlighted, not just mentioned.
 function requestTypeLabel(r){
   return r.returnable
-    ? `<small style="color:var(--g)">📅 Trip/Tour/Show (Returnable) • ${esc(r.startDate||'-')} → ${esc(r.endDate||'-')}</small>`
-    : `<small style="color:var(--muted)">🏷 Normal Use</small>`;
+    ? `<span class="pill" style="background:var(--mint);color:var(--g)">📅 Trip/Tour/Show${(r.startDate||r.endDate)?' • '+esc(r.startDate||'-')+' → '+esc(r.endDate||'-'):''}</span>`
+    : `<span class="pill" style="background:var(--line);color:var(--muted)">🏷 Normal Use</span>`;
 }
 function renderMyRequests(){
   const wrap=$('myRequestsList');if(!wrap)return;
@@ -1130,7 +1137,7 @@ function renderMyRequests(){
     let extra='';
     if(r.status==='ISSUED')extra=`<small style="color:var(--muted)">Issued by ${esc(nameOfUserId(r.issuedBy))}</small>`;
     if(r.status==='REJECTED')extra=`<small style="color:var(--muted)">Reason: ${esc(r.rejectReason||'-')}</small>`;
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small><br>${requestTypeLabel(r)}${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
+    return `<div class="itemrow"><div><b>${esc(name)}</b> ${requestTypeLabel(r)}<br><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • ${esc(when)}</small>${extra?'<br>'+extra:''}</div>${requestStatusPill(r.status)}</div>`;
   }).join(''):`<div class="emptystate">🙋<p>Abhi tak koi request nahi bheji.</p><small>Upar se naya request bhejein.</small></div>`;
 }
 function pendingRequestsCount(){ return requests.filter(r=>r.status==='PENDING').length; }
@@ -1160,7 +1167,7 @@ function renderRequestsAdmin(){
     const actions=r.status==='PENDING'
       ?`<button class="btn small primary" onclick="issueRequest('${r.id}')">✓ Issue</button> <button class="btn small danger" onclick="rejectRequest('${r.id}')">✕ Reject</button> <button class="btn small" onclick="resendRequestNotification('${r.id}')">🔔 Resend Notification</button> <button class="btn small" onclick="manualNotifyRequesterToCollect('${r.id}')">📦 Collect Reminder Bhejein</button>`
       :(r.status==='ISSUED'?`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.issuedBy))}</small>`:`<small style="color:var(--muted)">by ${esc(nameOfUserId(r.rejectedBy))}</small>`);
-    return `<div class="itemrow"><div><b>${esc(name)}</b><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small><br>${requestTypeLabel(r)}</div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
+    return `<div class="itemrow"><div><b>${esc(name)}</b> ${requestTypeLabel(r)}<br><small>Qty ${r.qty}${r.purpose?' • '+esc(r.purpose):''} • By ${esc(nameOfUserId(r.requestedBy))} • ${esc(when)}</small></div><span style="display:flex;gap:8px;align-items:center">${requestStatusPill(r.status)}${actions}</span></div>`;
   }).join(''):`<div class="emptystate">📋<p>Is filter mein koi request nahi hai.</p></div>`);
 }
 async function issueRequest(id){
