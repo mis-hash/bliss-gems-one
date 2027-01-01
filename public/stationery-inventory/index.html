@@ -167,8 +167,8 @@ tbody tr:hover td{background:#f7faf8}
           <div class="field"><label>Quantity <span style="color:var(--red)">*</span></label><input type="number" id="reqQty"></div>
           <div class="field span2"><label>Ye request kis liye hai? <span style="color:var(--red)">*</span></label>
             <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="reqPurposeType" id="reqTypeNormal" checked onchange="toggleReqReturnableFields()" style="width:auto"> 🏷 Normal Use</label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="reqPurposeType" id="reqTypeReturnable" onchange="toggleReqReturnableFields()" style="width:auto"> 📅 Show / Exhibition / Tour (Returnable)</label>
+              <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14.5px;margin-bottom:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px"><input type="radio" name="reqPurposeType" id="reqTypeNormal" checked onchange="toggleReqReturnableFields()" style="width:19px;height:19px;flex:none"> 🏷 Normal Use</label>
+              <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14.5px;margin-bottom:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px"><input type="radio" name="reqPurposeType" id="reqTypeReturnable" onchange="toggleReqReturnableFields()" style="width:19px;height:19px;flex:none"> 📅 Show / Exhibition / Tour (Returnable)</label>
             </div>
           </div>
           <div class="field span2"><label id="reqPurposeLabel">Purpose / Reason</label><input id="reqPurpose" placeholder="Optional"></div>
@@ -255,8 +255,8 @@ tbody tr:hover td{background:#f7faf8}
           <div class="field"><label>Date</label><input type="date" id="outDate"></div>
           <div class="field span2"><label>Ye stock kis liye issue ho raha hai? <span style="color:var(--red)">*</span></label>
             <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="outPurposeType" id="outTypeNormal" checked onchange="toggleReturnableFields()" style="width:auto"> 🏷 Normal Use</label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;margin-bottom:0"><input type="radio" name="outPurposeType" id="outTypeReturnable" onchange="toggleReturnableFields()" style="width:auto"> 📅 Show / Exhibition / Tour (Returnable)</label>
+              <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14.5px;margin-bottom:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px"><input type="radio" name="outPurposeType" id="outTypeNormal" checked onchange="toggleReturnableFields()" style="width:19px;height:19px;flex:none"> 🏷 Normal Use</label>
+              <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14.5px;margin-bottom:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px"><input type="radio" name="outPurposeType" id="outTypeReturnable" onchange="toggleReturnableFields()" style="width:19px;height:19px;flex:none"> 📅 Show / Exhibition / Tour (Returnable)</label>
             </div>
           </div>
           <div class="field span2"><label id="outPurposeLabel">Purpose</label><input id="outPurpose" placeholder="Optional"></div>
@@ -579,7 +579,7 @@ async function sendRawWA(phone,message){
 const DEFAULT_SI_TEMPLATES={
   low_stock:{name:'Low Stock Alert',text:'⚠️ Low Stock Alert\n\nItem: {ItemName}\nIn Hand: {InHand} {Unit}\nMinimum Level: {MinLevel}\n\nPlease arrange for restocking at the earliest.'},
   stock_issued:{name:'Stock Issued',text:'📦 Stock Issued\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nIssued To: {IssuedTo}\nIssued By: {IssuedBy}'},
-  request_submitted:{name:'New Stationery Request (to Admin)',text:'🙋 New Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nRequested By: {RequestedBy}\nPurpose: {Purpose}\n\nPlease review and issue.\n{Link}'},
+  request_submitted:{name:'New Stationery Request (to Admin)',text:'🙋 New Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nRequested By: {RequestedBy}\nType: {RequestType}\nPurpose: {Purpose}\n\nPlease review and issue.\n{Link}'},
   request_issued:{name:'Request Issued (to Requester)',text:'✅ Your Stationery Request Approved\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nIssued By: {IssuedBy}\n\nPlease collect it.'},
   request_rejected:{name:'Request Rejected (to Requester)',text:'❌ Your Stationery Request Rejected\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nReason: {Reason}'},
   request_pending_collect:{name:'Please Collect From Admin (to Requester)',text:'📦 Aapki Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\n\nPlease Admin ke paas jaakar collect karein.'},
@@ -690,7 +690,8 @@ function notifyIssue(item,qty,toUserId,byUserId){
 // with a direct link into the Requests review page. If no active user's name matches exactly
 // (typo, rename, deactivated, missing phone), that used to mean the notification silently went
 // to nobody - now falls back to the general Admin/Director list so a Request is never dropped.
-async function notifyRequestSubmitted(item,qty,requesterId,purpose){
+async function notifyRequestSubmitted(item,qty,requesterId,purpose,returnable,startDate,endDate){
+  const requestType=returnable?`📅 Trip/Tour/Show (Returnable, ${startDate||'-'} → ${endDate||'-'})`:'🏷 Normal Use';
   const normName=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
   console.log('[request-submitted] total users loaded:',users.length);
   let recipients=users.filter(u=>u.active!==false && u.phone && normName(u.name)==='amit sharma');
@@ -704,7 +705,7 @@ async function notifyRequestSubmitted(item,qty,requesterId,purpose){
     return {sent:0,failed:0,noRecipients:true};
   }
   const link='https://bliss-gems-one.web.app/stationery-inventory/?page=requests';
-  const msg=fillTemplate(templateText('request_submitted'),{ItemName:item.name,Qty:qty,Unit:item.unit||'',RequestedBy:nameOfUserId(requesterId),Purpose:purpose||'-',Link:link});
+  const msg=fillTemplate(templateText('request_submitted'),{ItemName:item.name,Qty:qty,Unit:item.unit||'',RequestedBy:nameOfUserId(requesterId),RequestType:requestType,Purpose:purpose||'-',Link:link});
   let sent=0,failed=0;
   for(const u of recipients){
     console.log('[request-submitted] sending to',u.name,u.phone);
@@ -1100,7 +1101,7 @@ async function submitStationeryRequest(){
     if($('reqEndDate'))$('reqEndDate').value='';
     toggleReqReturnableFields();
     toast('Request bhej diya gaya');
-    if(it){notifyRequestSubmitted(it,qty,actor.id,purpose);notifyRequesterToCollect(it,qty,actor.id);}
+    if(it){notifyRequestSubmitted(it,qty,actor.id,purpose,returnable,startDate,endDate);notifyRequesterToCollect(it,qty,actor.id);}
   }finally{
     _reqSubmitting=false;
     if(btn)btn.disabled=false;
