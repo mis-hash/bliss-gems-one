@@ -584,7 +584,7 @@ const DEFAULT_SI_TEMPLATES={
   request_rejected:{name:'Request Rejected (to Requester)',text:'❌ Your Stationery Request Rejected\n\nItem: {ItemName}\nQty: {Qty} {Unit}\nReason: {Reason}'},
   request_pending_collect:{name:'Please Collect From Admin (to Requester)',text:'📦 Aapki Stationery Request\n\nItem: {ItemName}\nQty: {Qty} {Unit}\n\nPlease Admin ke paas jaakar collect karein.'},
   low_stock_market:{name:'Market Se Laane Wale Ko (Anil Saini)',text:'⚠️ Low Stock Alert — Stationery Requirement\n\n{ItemsList}\n\nKripya Admin se requirement match karke arrange karein as soon as possible.'},
-  exhibition_return_overdue:{name:'Exhibition/Show Stock Overdue Return (to Admin)',text:'⚠️ Exhibition/Show Stock — Return Overdue\n\n{ItemsList}\n\nKripya jald se jald wapas lein aur app mein "Mark Returned" karein.'}
+  exhibition_return_overdue:{name:'Exhibition/Show Stock Overdue Return (to Doer)',text:'⚠️ Exhibition/Show Stock — Return Overdue\n\n{ItemsList}\n\nKripya jald se jald wapas lein aur app mein "Mark Returned" karein.'}
 };
 function fillTemplate(text,vars){
   return text.replace(/\{(\w+)\}/g,(m,k)=>vars[k]!==undefined?vars[k]:m);
@@ -1246,19 +1246,25 @@ function computeExhibitionReturns(){
   const today=todayISO();
   return outLog.filter(x=>!x.deletedAt&&x.returnable&&!x.returned).map(x=>({...x,overdue:!!(x.endDate&&x.endDate<today)})).sort((a,b)=>String(a.endDate||'').localeCompare(String(b.endDate||'')));
 }
-// Overdue-return WhatsApp nudge goes to Admin/Director (not the Doer who has the stock) -
-// the Doer already knows they're holding show/exhibition stock; it's Admin's job to chase it
-// back. One combined message for every overdue entry at once, same flood-avoidance pattern as
-// buildMarketAlertMessage above, not one message per item.
+// Overdue-return WhatsApp nudge goes to the Doer who actually has the stock (not Admin) -
+// per Praveen's ask (Jan 2027), the person holding it should get chased directly instead of
+// Admin having to relay it. Grouped per-Doer (same flood-avoidance pattern as
+// buildMarketAlertMessage above) so one Doer holding multiple overdue items gets one combined
+// message, not one per item.
 function buildExhibitionReturnOverdueMessage(dueItems){
   const list=dueItems.map(x=>`- ${itemName(x.item)} (Qty ${x.qty}) — Issued to ${nameOfUserId(x.to)} — End Date: ${x.endDate}`).join('\n');
   return fillTemplate(templateText('exhibition_return_overdue'),{ItemsList:list});
 }
-function notifyAdminsOfOverdueReturns(dueItems){
+function notifyDoersOfOverdueReturns(dueItems){
   if(!dueItems.length)return;
-  const admins=users.filter(u=>u.active!==false && u.appRoles && (u.appRoles[APP_SLUG]==='admin'||u.appRoles[APP_SLUG]==='director') && u.phone);
-  const msg=buildExhibitionReturnOverdueMessage(dueItems);
-  admins.forEach(u=>sendRawWA(u.phone,msg).catch(e=>console.error('exhibition return overdue WA failed:',e)));
+  const byDoer={};
+  dueItems.forEach(x=>{ (byDoer[x.to]=byDoer[x.to]||[]).push(x); });
+  Object.keys(byDoer).forEach(doerId=>{
+    const u=users.find(usr=>usr.id===doerId);
+    if(!u||u.active===false||!u.phone)return;
+    const msg=buildExhibitionReturnOverdueMessage(byDoer[doerId]);
+    sendRawWA(u.phone,msg).catch(e=>console.error('exhibition return overdue WA failed:',e));
+  });
 }
 // "Har ghante" auto-repeat, unlike this app's other reminders (Market/Request resend) which
 // only repeat once/day - a per-entry last-sent timestamp (not just a date string) in masters
@@ -1278,7 +1284,7 @@ function maybeAutoSendExhibitionReturnReminders(list){
     return hoursSince>=EXHIBITION_RETURN_REMINDER_REPEAT_HOURS;
   });
   if(!due.length)return;
-  notifyAdminsOfOverdueReturns(due);
+  notifyDoersOfOverdueReturns(due);
   if(!masters.exhibitionReturnReminders)masters.exhibitionReturnReminders={};
   due.forEach(x=>{ masters.exhibitionReturnReminders[x.id]=new Date().toISOString(); });
   saveMasters();
@@ -1311,7 +1317,7 @@ function renderExhibitionReturns(){
       dot.textContent=list.length;
     }else if(dot)dot.remove();
   }
-  const toggleHtml=superAdminUnlocked?`<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;margin-bottom:10px"><input type="checkbox" style="width:auto" ${masters.exhibitionReturnRemindersEnabled===false?'':'checked'} onchange="toggleExhibitionReturnReminders()"> 🔔 Overdue return par Admin ko har ghante WhatsApp reminder (auto)</label>`:'';
+  const toggleHtml=superAdminUnlocked?`<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;margin-bottom:10px"><input type="checkbox" style="width:auto" ${masters.exhibitionReturnRemindersEnabled===false?'':'checked'} onchange="toggleExhibitionReturnReminders()"> 🔔 Overdue return par Doer ko har ghante WhatsApp reminder (auto)</label>`:'';
   wrap.innerHTML=toggleHtml+(list.length?list.map(exhibitionReturnRowHtml).join(''):`<div class="emptystate">↩<p>Koi exhibition/show stock pending return nahi hai.</p><small>Stock Out mein "Returnable" check karke issue karein.</small></div>`);
 }
 async function markStationeryReturned(id){
